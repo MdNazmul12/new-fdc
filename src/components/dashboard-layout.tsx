@@ -360,8 +360,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // Strict Member View: NEVER show admin approval reminders or other members' payment notices
     if (n.userId === 'admin') return false;
     if (n.link === '/collections') return false;
-    if (n.title?.includes('অনুমোদন করুন') || n.message?.includes('অনুমোদন করুন')) return false;
-    if (n.title?.includes('নতুন পেমেন্ট জমা') && !n.title?.includes('পেমেন্ট সাবমিট হয়েছে')) return false;
+    if (n.title?.includes('অনুমোদন করুন') || n.title?.toLowerCase().includes('approve') || n.message?.includes('অনুমোদন করুন') || n.message?.toLowerCase().includes('approve')) return false;
+    if ((n.title?.includes('নতুন পেমেন্ট জমা') || n.title?.toLowerCase().includes('new payment submitted')) && !n.title?.includes('পেমেন্ট সাবমিট হয়েছে')) return false;
 
     // Must be directly targeted to this member or general society announcement
     const isDirectlyForMe = (
@@ -430,7 +430,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               type="button"
               onClick={toggleSidebar}
               className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors cursor-pointer shrink-0"
-              title="Hide Main Menu (মেনু লুকান)"
+              title="Hide Main Menu"
             >
               <PanelLeftClose className="w-4 h-4" />
             </button>
@@ -746,7 +746,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 }
               }}
               className="p-2 -ml-2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-md hover:bg-[var(--accent)] transition-colors"
-              title={sidebarOpen ? 'মেনু লুকান (Hide Menu)' : 'মেনু দেখান (Show Menu)'}
+              title={sidebarOpen ? 'Hide Menu' : 'Show Menu'}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -861,7 +861,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 title="Send Broadcast Announcement (Push & In-App)"
               >
                 <Megaphone className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">ঘোষণা</span>
+                <span className="hidden sm:inline">Notice</span>
               </button>
             )}
 
@@ -871,7 +871,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               className={`p-2 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors relative ${
                 pathname === '/chat' ? 'text-indigo-400 bg-indigo-500/10' : ''
               }`}
-              title="Community Chat (কমিউনিটি চ্যাট)"
+              title="Community Chat"
             >
               <MessageSquare className="w-4 h-4" />
             </Link>
@@ -917,11 +917,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   {/* Notification Category Filter Tabs */}
                   <div className="px-2.5 py-1.5 bg-zinc-900/60 border-b border-[var(--border)] flex items-center space-x-1 overflow-x-auto scrollbar-none">
                     {[
-                      { id: 'all', label: 'সব' },
-                      { id: 'payment', label: '💰 পেমেন্ট' },
-                      { id: 'due', label: '📋 বকেয়া' },
-                      { id: 'notice', label: '📢 নোটিশ' },
-                      { id: 'loan', label: '💳 লোন' },
+                      { id: 'all', label: 'All' },
+                      { id: 'payment', label: '💳 Payment' },
+                      { id: 'due', label: '📋 Dues' },
+                      { id: 'notice', label: '📢 Notice' },
+                      { id: 'loan', label: '💰 Loans' },
                     ].map((tab) => {
                       const isActive = notifFilter === tab.id;
                       return (
@@ -947,7 +947,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <div className="max-h-80 overflow-y-auto divide-y divide-[var(--border)]">
                     {filteredNotifications.length === 0 ? (
                       <div className="p-6 text-center text-xs text-[var(--muted-foreground)]">
-                        কোনো নোটিফিকেশন পাওয়া যায়নি
+                        No notifications found
                       </div>
                     ) : (
                       filteredNotifications.map((n) => (
@@ -986,10 +986,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                   onClick={(e) => handleResendNotif(e, n.id)}
                                   disabled={resendingId === n.id}
                                   className="px-2 py-0.5 rounded text-[9px] font-bold bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 transition-all inline-flex items-center space-x-1 cursor-pointer"
-                                  title="মেসেজ বা নোটিফিকেশন আবার পাঠান"
+                                  title="Resend message or notification"
                                 >
                                   <RotateCcw className={`w-2.5 h-2.5 ${resendingId === n.id ? 'animate-spin' : ''}`} />
-                                  <span>{resendingId === n.id ? 'পাঠানো হচ্ছে...' : 'আবার পাঠান'}</span>
+                                  <span>{resendingId === n.id ? 'Sending...' : 'Resend'}</span>
                                 </button>
                               </div>
                             </div>
@@ -1004,7 +1004,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       onClick={() => setNotificationsOpen(false)}
                       className="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold inline-flex items-center space-x-1"
                     >
-                      <span>মেসেজ ও নোটিফিকেশন হিস্টরি দেখুন</span>
+                      <span>View Message & Notification History</span>
                       <span>→</span>
                     </Link>
                   </div>
@@ -1149,8 +1149,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <Smartphone className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">FDC App ইনস্টলেশন গাইড</h3>
-                  <p className="text-[10px] text-zinc-400">iPhone / iPad এবং Android এর জন্য</p>
+                  <h3 className="text-sm font-bold text-white">FDC App Installation Guide</h3>
+                  <p className="text-[10px] text-zinc-400">For iPhone / iPad and Android</p>
                 </div>
               </div>
               <button
@@ -1165,20 +1165,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {/* iOS Instructions Section */}
             <div className="p-3.5 rounded-2xl bg-indigo-950/40 border border-indigo-500/30 space-y-2">
               <div className="flex items-center space-x-2 text-indigo-300 font-bold text-xs">
-                <span>🍏 iPhone / iPad (Safari) ব্যবহারকারীদের জন্য:</span>
+                <span>🍏 For iPhone / iPad (Safari) Users:</span>
               </div>
               <div className="space-y-2 text-xs text-zinc-300">
                 <div className="flex items-start space-x-2.5">
-                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">১</span>
-                  <p>Safari ব্রাউজারের নিচে থাকা <strong className="text-white">Share (শেয়ার)</strong> আইকনে চাপ দিন (<Share2 className="w-3.5 h-3.5 inline mx-0.5 text-indigo-400" />)।</p>
+                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
+                  <p>Tap the <strong className="text-white">Share</strong> icon at the bottom of Safari (<Share2 className="w-3.5 h-3.5 inline mx-0.5 text-indigo-400" />).</p>
                 </div>
                 <div className="flex items-start space-x-2.5">
-                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">২</span>
-                  <p>একটু নিচে স্ক্রোল করে <strong className="text-white">&ldquo;Add to Home Screen&rdquo;</strong> অপশনে ট্যাপ করুন।</p>
+                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
+                  <p>Scroll down and tap <strong className="text-white">&ldquo;Add to Home Screen&rdquo;</strong>.</p>
                 </div>
                 <div className="flex items-start space-x-2.5">
-                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">৩</span>
-                  <p>উপরে ডান কোণায় <strong className="text-emerald-400">&ldquo;Add&rdquo;</strong> বাটনে ট্যাপ করলেই আপনার হোম স্ক্রিনে FDC অ্যাপ যুক্ত হয়ে যাবে!</p>
+                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">3</span>
+                  <p>Tap <strong className="text-emerald-400">&ldquo;Add&rdquo;</strong> in the top-right corner to add FDC to your home screen!</p>
                 </div>
               </div>
             </div>
@@ -1186,10 +1186,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {/* Android Instructions Section */}
             <div className="p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 space-y-2">
               <div className="flex items-center space-x-2 text-emerald-300 font-bold text-xs">
-                <span>🤖 Android (Chrome) ব্যবহারকারীদের জন্য:</span>
+                <span>🤖 For Android (Chrome) Users:</span>
               </div>
               <div className="space-y-1.5 text-xs text-zinc-300">
-                <p>Chrome ব্রাউজারের উপরে ডান কোণায় <strong className="text-white">থ্রি-ডট (⋮)</strong> মেনুতে চাপ দিয়ে <strong className="text-emerald-400">&ldquo;Install app&rdquo;</strong> বা <strong className="text-emerald-400">&ldquo;Add to Home Screen&rdquo;</strong> ট্যাপ করুন।</p>
+                <p>Tap the <strong className="text-white">three dots (⋮)</strong> in Chrome and tap <strong className="text-emerald-400">&ldquo;Install app&rdquo;</strong> or <strong className="text-emerald-400">&ldquo;Add to Home Screen&rdquo;</strong>.</p>
               </div>
             </div>
 
@@ -1198,7 +1198,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               onClick={() => setShowInstallGuide(false)}
               className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
             >
-              বুঝেছি / Close
+              Close
             </button>
           </div>
         </div>

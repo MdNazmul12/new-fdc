@@ -500,7 +500,7 @@ export default function LoansPage() {
                                     setSendingReminderLoanId(loan.id);
                                     const ok = await sendLoanReminder(loan.id);
                                     setSendingReminderLoanId(null);
-                                    if (ok) alert(`✅ ${loan.memberName}-এর কাছে লোনের কিস্তি পরিশোধের রিমাইন্ডার সফলভাবে পাঠানো হয়েছে।`);
+                                    if (ok) alert(`✅ Loan installment reminder sent to ${loan.memberName}.`);
                                   }}
                                   disabled={sendingReminderLoanId === loan.id}
                                   className="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 text-xs font-bold transition-all cursor-pointer inline-flex items-center"
@@ -690,7 +690,7 @@ export default function LoansPage() {
                       Duration: ~{formCalculation.diffMonths} month(s)
                     </span>
                     <span className="text-[11px] text-zinc-300">
-                      Total Interest: <strong className="text-amber-300">৳{formCalculation.interest.toLocaleString()}</strong> · মাসিক কিস্তি: <strong className="text-indigo-300">৳{Math.round(formCalculation.totalPayable / formCalculation.diffMonths).toLocaleString()}/মাস</strong>
+                      Total Interest: <strong className="text-amber-300">৳{formCalculation.interest.toLocaleString()}</strong> · Monthly Installment: <strong className="text-indigo-300">৳{Math.round(formCalculation.totalPayable / formCalculation.diffMonths).toLocaleString()}/mo</strong>
                     </span>
                   </div>
                   <div className="text-right">
@@ -991,10 +991,10 @@ export default function LoansPage() {
                 <h4 className="font-bold text-xs text-[var(--foreground)] mb-2.5 flex items-center justify-between">
                   <div className="flex items-center space-x-1.5">
                     <CalendarClock className="w-4 h-4 text-indigo-400" />
-                    <span>কিস্তির শিডিউল চার্ট (Repayment Schedule)</span>
+                    <span>Repayment Schedule Chart</span>
                   </div>
                   <span className="text-[10px] text-zinc-400">
-                    মাসিক কিস্তি: ৳{(selectedLoan.monthlyInstallment || Math.round(selectedLoan.totalPayable / (selectedLoan.installmentMonths || 12))).toLocaleString()}
+                    Monthly Installment: ৳{(selectedLoan.monthlyInstallment || Math.round(selectedLoan.totalPayable / (selectedLoan.installmentMonths || 12))).toLocaleString()}
                   </span>
                 </h4>
 
@@ -1002,10 +1002,10 @@ export default function LoansPage() {
                   <table className="w-full text-left text-xs">
                     <thead className="sticky top-0 bg-[var(--secondary)] border-b border-[var(--border)]">
                       <tr className="text-[10px] text-[var(--muted-foreground)] uppercase">
-                        <th className="p-2 font-bold text-center w-12">কিস্তি</th>
-                        <th className="p-2 font-bold">তারিখ</th>
-                        <th className="p-2 font-bold text-right">নির্ধারিত</th>
-                        <th className="p-2 font-bold text-center">স্ট্যাটাস</th>
+                        <th className="p-2 font-bold text-center w-12">Installment</th>
+                        <th className="p-2 font-bold">Date</th>
+                        <th className="p-2 font-bold text-right">Amount</th>
+                        <th className="p-2 font-bold text-center">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border)]">
@@ -1029,15 +1029,15 @@ export default function LoansPage() {
                               <td className="p-2 text-center">
                                 {isFullyPaid ? (
                                   <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-500/15 text-emerald-400 border border-emerald-500/20">
-                                    পরিশোধিত
+                                    Paid
                                   </span>
                                 ) : isPartiallyPaid ? (
                                   <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-500/15 text-amber-400 border border-amber-500/20">
-                                    চলমান
+                                    In Progress
                                   </span>
                                 ) : (
                                   <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-zinc-800 text-zinc-400">
-                                    বাকি
+                                    Pending
                                   </span>
                                 )}
                               </td>

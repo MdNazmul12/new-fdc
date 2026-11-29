@@ -75,13 +75,13 @@ export default function MessagesPage() {
     try {
       const ok = await resendNotification(id);
       if (ok) {
-        showToast(memberName ? `${memberName}-কে মেসেজ আবার সফলভাবে পাঠানো হয়েছে!` : 'মেসেজ পুনরায় সফলভাবে পাঠানো হয়েছে!');
+        showToast(memberName ? `Message successfully resent to ${memberName}!` : 'Message successfully resent!');
       } else {
-        showToast('মেসেজ পাঠাতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+        showToast('Failed to send message. Please try again.');
       }
     } catch (e) {
       console.error(e);
-      showToast('মেসেজ পাঠাতে ত্রুটি হয়েছে।');
+      showToast('Error sending message.');
     } finally {
       setResendingId(null);
     }
@@ -97,7 +97,7 @@ export default function MessagesPage() {
   const handleSendMessageSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMsgTitle.trim() || !newMsgBody.trim()) {
-      showToast('শিরোনাম ও মেসেজ লিখুন');
+      showToast('Please enter both title and message body');
       return;
     }
 
@@ -114,7 +114,7 @@ export default function MessagesPage() {
           link: '/dashboard',
           smsStatus: 'sent'
         });
-        showToast('সকল সদস্যকে সফলভাবে নোটিফিকেশন/মেসেজ পাঠানো হয়েছে!');
+        showToast('Notification/message successfully sent to all members!');
       } else {
         const targetMember = members.find(m => m.id === targetMemberId);
         await addNotification({
@@ -126,7 +126,7 @@ export default function MessagesPage() {
           link: '/dashboard',
           smsStatus: 'sent'
         });
-        showToast(`${targetMember ? targetMember.name : 'মেম্বার'}-কে মেসেজ পাঠানো হয়েছে!`);
+        showToast(`Message sent to ${targetMember ? targetMember.name : 'member'}!`);
       }
 
       setSendModalOpen(false);
@@ -134,7 +134,7 @@ export default function MessagesPage() {
       setNewMsgBody('');
     } catch (err) {
       console.error(err);
-      showToast('মেসেজ পাঠানো সম্ভব হয়নি।');
+      showToast('Unable to send message.');
     } finally {
       setIsSending(false);
     }
@@ -257,14 +257,14 @@ export default function MessagesPage() {
   const exportToExcel = () => {
     if (activeTab === 'members') {
       const data = filteredMemberRows.map((r, idx) => ({
-        'ক্র/নং': idx + 1,
-        'মেম্বার আইডি': r.member.id,
-        'মেম্বার নাম': r.member.name,
-        'মোবাইল নং': r.member.phone,
-        'মেসেজ ডেলিভারি': r.hasDelivered ? 'মেসেজ গেছে (Delivered)' : 'মেসেজ যায় নাই (Not Sent)',
-        'পড়া হয়েছে কিনা': r.isRead ? 'পড়েছেন (Read)' : 'পড়েননি (Unread)',
-        'সর্বশেষ মেসেজ': r.latestNotif?.title || 'কোনো মেসেজ নেই',
-        'তারিখ': r.latestNotif?.date || '-'
+        'SL': idx + 1,
+        'Member ID': r.member.id,
+        'Member Name': r.member.name,
+        'Mobile No': r.member.phone,
+        'Delivery Status': r.hasDelivered ? 'Delivered' : 'Not Sent',
+        'Read Status': r.isRead ? 'Read' : 'Unread',
+        'Latest Message': r.latestNotif?.title || 'No message',
+        'Date': r.latestNotif?.date || '-'
       }));
       const ws = XLSX.utils.json_to_sheet(data);
       const wb = XLSX.utils.book_new();
@@ -272,14 +272,14 @@ export default function MessagesPage() {
       XLSX.writeFile(wb, `FDC_Member_Message_Status_${new Date().toISOString().split('T')[0]}.xlsx`);
     } else {
       const data = filteredLogs.map((n, idx) => ({
-        'ক্র/নং': idx + 1,
-        'তারিখ': n.date,
-        'শিরোনাম': n.title,
-        'মেসেজ বিবরণী': n.message,
-        'ক্যাটাগরি': n.category || 'general',
-        'প্রাপক': n.userId === 'all' ? 'সকল সদস্য (All)' : (members.find(m => m.id === n.userId)?.name || n.userId),
-        'স্ট্যাটাস': n.smsStatus || 'sent',
-        'পঠিত': n.read ? 'হ্যাঁ' : 'না'
+        'SL': idx + 1,
+        'Date': n.date,
+        'Title': n.title,
+        'Message Body': n.message,
+        'Category': n.category || 'general',
+        'Recipient': n.userId === 'all' ? 'All Members' : (members.find(m => m.id === n.userId)?.name || n.userId),
+        'Status': n.smsStatus || 'sent',
+        'Read': n.read ? 'Yes' : 'No'
       }));
       const ws = XLSX.utils.json_to_sheet(data);
       const wb = XLSX.utils.book_new();
@@ -301,10 +301,10 @@ export default function MessagesPage() {
               </div>
               <div>
                 <h1 className="text-xl font-black text-[var(--foreground)] tracking-tight">
-                  মেসেজ হিস্টোরি ও ডেলিভারি ট্র্যাকার (Message History)
+                  Message History & Delivery Tracker
                 </h1>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  কোন মেম্বারের কাছে মেসেজ গেছে এবং কার কাছে যায়নি তার সম্পূর্ণ রিপোর্ট ও নিয়ন্ত্রণ
+                  Track delivery status and message logs for all registered members
                 </p>
               </div>
             </div>
@@ -316,7 +316,7 @@ export default function MessagesPage() {
               type="button"
               onClick={exportToExcel}
               className="px-3.5 py-2 rounded-xl bg-[var(--secondary)] hover:bg-[var(--accent)] text-[var(--foreground)] text-xs font-bold transition-all border border-[var(--border)] inline-flex items-center space-x-1.5 cursor-pointer shadow-sm"
-              title="Excel এ ডাউনলোড করুন"
+              title="Export to Excel"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
               <span>Excel Export</span>
@@ -330,7 +330,7 @@ export default function MessagesPage() {
               className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20 inline-flex items-center space-x-1.5 cursor-pointer"
             >
               <Send className="w-4 h-4" />
-              <span>নতুন মেসেজ পাঠান</span>
+              <span>Send New Message</span>
             </button>
           </div>
         </div>
@@ -347,13 +347,13 @@ export default function MessagesPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
           <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-sm">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[var(--muted-foreground)]">মোট মেম্বার</span>
+              <span className="text-xs font-bold text-[var(--muted-foreground)]">Total Members</span>
               <div className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center">
                 <Users className="w-4 h-4" />
               </div>
             </div>
             <p className="text-2xl font-black text-[var(--foreground)] mt-2">{stats.totalMembers}</p>
-            <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5">এফডিসি নিবন্ধিত সদস্য</p>
+            <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5">Registered FDC Members</p>
           </div>
 
           <div 
@@ -363,13 +363,13 @@ export default function MessagesPage() {
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-emerald-400">মেসেজ গেছে (সফল)</span>
+              <span className="text-xs font-bold text-emerald-400">Delivered</span>
               <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
                 <CheckCheck className="w-4 h-4" />
               </div>
             </div>
             <p className="text-2xl font-black text-emerald-400 mt-2">{stats.deliveredCount}</p>
-            <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5">মেম্বারের কাছে মেসেজ পৌঁছেছে</p>
+            <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5">Successfully received by member</p>
           </div>
 
           <div 
@@ -379,13 +379,13 @@ export default function MessagesPage() {
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-rose-400">মেসেজ যায় নাই / বাকি</span>
+              <span className="text-xs font-bold text-rose-400">Not Sent / Pending</span>
               <div className="w-7 h-7 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center">
                 <XCircle className="w-4 h-4" />
               </div>
             </div>
             <p className="text-2xl font-black text-rose-400 mt-2">{stats.notSentCount}</p>
-            <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5">যাদের মেসেজ যায়নি বা কখনো পাঠানো হয়নি</p>
+            <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5">Pending, failed, or never sent</p>
           </div>
 
           <div 
@@ -395,13 +395,13 @@ export default function MessagesPage() {
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-amber-400">অপঠিত মেসেজ</span>
+              <span className="text-xs font-bold text-amber-400">Unread</span>
               <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
                 <AlertCircle className="w-4 h-4" />
               </div>
             </div>
             <p className="text-2xl font-black text-amber-400 mt-2">{stats.unreadCount}</p>
-            <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5">মেম্বার এখনও পড়ে দেখেননি</p>
+            <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5">Not yet viewed by member</p>
           </div>
         </div>
 
@@ -421,7 +421,7 @@ export default function MessagesPage() {
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
-                <span>মেম্বারভিত্তিক তালিকা ({filteredMemberRows.length})</span>
+                <span>Member-Wise Status ({filteredMemberRows.length})</span>
               </button>
               <button
                 type="button"
@@ -433,17 +433,17 @@ export default function MessagesPage() {
                 }`}
               >
                 <MessageSquare className="w-3.5 h-3.5" />
-                <span>সকল মেসেজ লগ ({filteredLogs.length})</span>
+                <span>All Message Logs ({filteredLogs.length})</span>
               </button>
             </div>
 
             {/* Delivery Filter Tabs */}
             <div className="flex items-center space-x-1.5 flex-wrap">
               {[
-                { key: 'all', label: 'সব (All)' },
-                { key: 'delivered', label: '✓ মেসেজ গেছে' },
-                { key: 'not_sent', label: '✕ মেসেজ যায় নাই' },
-                { key: 'unread', label: '• অপঠিত' }
+                { key: 'all', label: 'All' },
+                { key: 'delivered', label: '✓ Delivered' },
+                { key: 'not_sent', label: '✕ Not Sent' },
+                { key: 'unread', label: '• Unread' }
               ].map(f => (
                 <button
                   key={f.key}
@@ -467,7 +467,7 @@ export default function MessagesPage() {
               <Search className="w-4 h-4 text-[var(--muted-foreground)] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="মেম্বারের নাম, আইডি, ফোন নাম্বার বা মেসেজ দিয়ে খুঁজুন..."
+                placeholder="Search by member name, ID, phone number or message..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-9 pr-4 py-2 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs font-medium text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-indigo-500 transition-colors"
@@ -485,17 +485,17 @@ export default function MessagesPage() {
 
             {activeTab === 'logs' && (
               <div className="flex items-center space-x-2">
-                <span className="text-xs text-[var(--muted-foreground)] font-semibold shrink-0">ধরন:</span>
+                <span className="text-xs text-[var(--muted-foreground)] font-semibold shrink-0">Type:</span>
                 <select
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
                   className="px-3 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-indigo-500 cursor-pointer"
                 >
-                  <option value="all">সকল ধরন</option>
-                  <option value="due">বকেয়া তাগিদ (Due Reminder)</option>
-                  <option value="payment">পেমেন্ট রসিদ (Payment Receipt)</option>
-                  <option value="notice">সমিতি নোটিশ (Notice)</option>
-                  <option value="loan">লোন সতর্কবার্তা (Loan Alert)</option>
+                  <option value="all">All Types</option>
+                  <option value="due">Due Reminder</option>
+                  <option value="payment">Payment Receipt</option>
+                  <option value="notice">Notice</option>
+                  <option value="loan">Loan Alert</option>
                 </select>
               </div>
             )}
@@ -509,13 +509,13 @@ export default function MessagesPage() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--border)] bg-[var(--secondary)]/40 text-[11px] font-black uppercase text-[var(--muted-foreground)] tracking-wider">
-                    <th className="py-3 px-4">মেম্বার</th>
-                    <th className="py-3 px-4">মোবাইল নং</th>
-                    <th className="py-3 px-4 text-center">ডেলিভারি স্ট্যাটাস</th>
-                    <th className="py-3 px-4">সর্বশেষ মেসেজ</th>
-                    <th className="py-3 px-4 text-center">পঠিত কিনা</th>
-                    <th className="py-3 px-4 text-center">মোট মেসেজ</th>
-                    <th className="py-3 px-4 text-right">অ্যাকশন</th>
+                    <th className="py-3 px-4">Member</th>
+                    <th className="py-3 px-4">Phone</th>
+                    <th className="py-3 px-4 text-center">Delivery Status</th>
+                    <th className="py-3 px-4">Latest Message</th>
+                    <th className="py-3 px-4 text-center">Read Status</th>
+                    <th className="py-3 px-4 text-center">Total Sent</th>
+                    <th className="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)] text-xs">
@@ -552,13 +552,13 @@ export default function MessagesPage() {
                               <a 
                                 href={`tel:${m.phone}`}
                                 className="text-indigo-400 hover:text-indigo-300 font-semibold inline-flex items-center space-x-1"
-                                title="সরাসরি কল দিন"
+                                title="Call Member Directly"
                               >
                                 <Phone className="w-3 h-3" />
                                 <span>{m.phone}</span>
                               </a>
                             ) : (
-                              <span className="text-[var(--muted-foreground)]/60">নং নেই</span>
+                              <span className="text-[var(--muted-foreground)]/60">No Phone</span>
                             )}
                           </td>
 
@@ -567,12 +567,12 @@ export default function MessagesPage() {
                             {hasDelivered ? (
                               <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                                 <CheckCircle2 className="w-3 h-3" />
-                                <span>মেসেজ গেছে</span>
+                                <span>Delivered</span>
                               </span>
                             ) : (
                               <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-rose-500/15 text-rose-400 border border-rose-500/30">
                                 <XCircle className="w-3 h-3" />
-                                <span>মেসেজ যায় নাই</span>
+                                <span>Not Sent</span>
                               </span>
                             )}
                           </td>
@@ -593,7 +593,7 @@ export default function MessagesPage() {
                               </div>
                             ) : (
                               <span className="text-[var(--muted-foreground)]/50 italic text-[11px]">
-                                কোনো মেসেজ পাঠানো হয়নি
+                                No message sent
                               </span>
                             )}
                           </td>
@@ -604,12 +604,12 @@ export default function MessagesPage() {
                               latest.read ? (
                                 <span className="text-emerald-400 text-[11px] font-semibold inline-flex items-center space-x-1">
                                   <CheckCheck className="w-3.5 h-3.5" />
-                                  <span>পড়েছেন</span>
+                                  <span>Read</span>
                                 </span>
                               ) : (
                                 <span className="text-amber-400 text-[11px] font-semibold inline-flex items-center space-x-1">
                                   <Clock className="w-3.5 h-3.5" />
-                                  <span>পড়েননি</span>
+                                  <span>Unread</span>
                                 </span>
                               )
                             ) : (
@@ -631,27 +631,27 @@ export default function MessagesPage() {
                                   onClick={() => handleResend(latest.id, m.name)}
                                   disabled={resendingId === latest.id}
                                   className="px-2.5 py-1 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-[11px] font-bold transition-all inline-flex items-center space-x-1 cursor-pointer"
-                                  title="সর্বশেষ মেসেজ আবার পাঠান"
+                                  title="Resend latest message"
                                 >
                                   <RotateCcw className={`w-3 h-3 ${resendingId === latest.id ? 'animate-spin' : ''}`} />
-                                  <span>{resendingId === latest.id ? 'পাঠাচ্ছে...' : 'আবার পাঠান'}</span>
+                                  <span>{resendingId === latest.id ? 'Sending...' : 'Resend'}</span>
                                 </button>
                               ) : (
                                 <button
                                   type="button"
                                   onClick={() => handleOpenSendForMember(m.id)}
                                   className="px-2.5 py-1 rounded-lg bg-emerald-600/15 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-[11px] font-bold transition-all inline-flex items-center space-x-1 cursor-pointer"
-                                  title="এই মেম্বারকে নতুন মেসেজ পাঠান"
+                                  title="Send new message to this member"
                                 >
                                   <Send className="w-3 h-3" />
-                                  <span>মেসেজ দিন</span>
+                                  <span>Send</span>
                                 </button>
                               )}
                               <button
                                 type="button"
                                 onClick={() => handleOpenSendForMember(m.id)}
                                 className="p-1.5 rounded-lg bg-[var(--secondary)] hover:bg-[var(--accent)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors cursor-pointer"
-                                title="নতুন কাস্টম মেসেজ লিখুন"
+                                title="Compose custom message"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                               </button>
@@ -664,7 +664,7 @@ export default function MessagesPage() {
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-[var(--muted-foreground)]">
                         <Users className="w-8 h-8 mx-auto mb-2 text-zinc-600 opacity-60" />
-                        <p className="font-semibold text-xs">কোনো মেম্বার রেকর্ড পাওয়া যায়নি</p>
+                        <p className="font-semibold text-xs">No member records found</p>
                       </td>
                     </tr>
                   )}
@@ -693,13 +693,13 @@ export default function MessagesPage() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--border)] bg-[var(--secondary)]/40 text-[11px] font-black uppercase text-[var(--muted-foreground)] tracking-wider">
-                    <th className="py-3 px-4">তারিখ</th>
-                    <th className="py-3 px-4">প্রাপক মেম্বার</th>
-                    <th className="py-3 px-4">ক্যাটাগরি</th>
-                    <th className="py-3 px-4">মেসেজ বিবরণ</th>
-                    <th className="py-3 px-4 text-center">ডেলিভারি</th>
-                    <th className="py-3 px-4 text-center">পঠিত</th>
-                    <th className="py-3 px-4 text-right">পুনরায় পাঠান</th>
+                    <th className="py-3 px-4">Date</th>
+                    <th className="py-3 px-4">Recipient</th>
+                    <th className="py-3 px-4">Category</th>
+                    <th className="py-3 px-4">Message Body</th>
+                    <th className="py-3 px-4 text-center">Delivery</th>
+                    <th className="py-3 px-4 text-center">Read</th>
+                    <th className="py-3 px-4 text-right">Resend</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)] text-xs">
@@ -725,7 +725,7 @@ export default function MessagesPage() {
                           <td className="py-3 px-4">
                             {isBroadcast ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                                📢 সকল সদস্য (All)
+                                📢 All Members
                               </span>
                             ) : recipientMember ? (
                               <div>
@@ -772,9 +772,9 @@ export default function MessagesPage() {
                           {/* Read Status */}
                           <td className="py-3 px-4 text-center">
                             {n.read ? (
-                              <span className="text-emerald-400 text-[11px] font-semibold">পড়েছেন</span>
+                              <span className="text-emerald-400 text-[11px] font-semibold">Read</span>
                             ) : (
-                              <span className="text-amber-400 text-[11px] font-semibold">অপঠিত</span>
+                              <span className="text-amber-400 text-[11px] font-semibold">Unread</span>
                             )}
                           </td>
 
@@ -785,10 +785,10 @@ export default function MessagesPage() {
                               onClick={() => handleResend(n.id, recipientMember?.name)}
                               disabled={resendingId === n.id}
                               className="px-2.5 py-1 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-[11px] font-bold transition-all inline-flex items-center space-x-1 cursor-pointer"
-                              title="মেসেজটি আবার পাঠান"
+                              title="Resend this message"
                             >
                               <RotateCcw className={`w-3 h-3 ${resendingId === n.id ? 'animate-spin' : ''}`} />
-                              <span>{resendingId === n.id ? 'পাঠাচ্ছে...' : 'আবার পাঠান'}</span>
+                              <span>{resendingId === n.id ? 'Sending...' : 'Resend'}</span>
                             </button>
                           </td>
                         </tr>
@@ -798,7 +798,7 @@ export default function MessagesPage() {
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-[var(--muted-foreground)]">
                         <MessageSquare className="w-8 h-8 mx-auto mb-2 text-zinc-600 opacity-60" />
-                        <p className="font-semibold text-xs">কোনো মেসেজ লগ পাওয়া যায়নি</p>
+                        <p className="font-semibold text-xs">No message logs found</p>
                       </td>
                     </tr>
                   )}
@@ -829,7 +829,7 @@ export default function MessagesPage() {
                   <div className="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
                     <Send className="w-4 h-4" />
                   </div>
-                  <h3 className="text-sm font-bold text-[var(--foreground)]">নতুন মেসেজ বা নোটিফিকেশন পাঠান</h3>
+                  <h3 className="text-sm font-bold text-[var(--foreground)]">Send New Message or Notification</h3>
                 </div>
                 <button
                   type="button"
@@ -844,14 +844,14 @@ export default function MessagesPage() {
                 {/* Select Recipient */}
                 <div>
                   <label className="block text-xs font-bold text-[var(--foreground)] mb-1">
-                    প্রাপক নির্বাচন করুন (Recipient) *
+                    Select Recipient *
                   </label>
                   <select
                     value={targetMemberId}
                     onChange={(e) => setTargetMemberId(e.target.value)}
                     className="w-full px-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-indigo-500 cursor-pointer"
                   >
-                    <option value="all">📢 সকল সদস্য (Send to All Members)</option>
+                    <option value="all">📢 All Members (Broadcast)</option>
                     {members.map(m => (
                       <option key={m.id} value={m.id}>
                         {m.name}
@@ -863,14 +863,14 @@ export default function MessagesPage() {
                 {/* Category */}
                 <div>
                   <label className="block text-xs font-bold text-[var(--foreground)] mb-1">
-                    ক্যাটাগরি (Category)
+                    Category
                   </label>
                   <div className="grid grid-cols-4 gap-2">
                     {[
-                      { key: 'notice', label: 'নোটিশ' },
-                      { key: 'due', label: 'বকেয়া তাগিদ' },
-                      { key: 'payment', label: 'পেমেন্ট' },
-                      { key: 'general', label: 'সাধারণ' }
+                      { key: 'notice', label: 'Notice' },
+                      { key: 'due', label: 'Due Alert' },
+                      { key: 'payment', label: 'Payment' },
+                      { key: 'general', label: 'General' }
                     ].map(cat => (
                       <button
                         key={cat.key}
@@ -891,12 +891,12 @@ export default function MessagesPage() {
                 {/* Title */}
                 <div>
                   <label className="block text-xs font-bold text-[var(--foreground)] mb-1">
-                    মেসেজের বিষয় / শিরোনাম (Title) *
+                    Message Subject / Title *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="যেমন: মাসিক চাঁদা পরিশোধের অনুরোধ"
+                    placeholder="e.g. Monthly Subscription Reminder"
                     value={newMsgTitle}
                     onChange={(e) => setNewMsgTitle(e.target.value)}
                     className="w-full px-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs font-medium text-[var(--foreground)] focus:outline-none focus:border-indigo-500"
@@ -906,12 +906,12 @@ export default function MessagesPage() {
                 {/* Message Body */}
                 <div>
                   <label className="block text-xs font-bold text-[var(--foreground)] mb-1">
-                    মেসেজের বিবরণী (Message Body) *
+                    Message Body *
                   </label>
                   <textarea
                     rows={4}
                     required
-                    placeholder="আপনার মেসেজ এখানে লিখুন..."
+                    placeholder="Type your message here..."
                     value={newMsgBody}
                     onChange={(e) => setNewMsgBody(e.target.value)}
                     className="w-full px-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs font-medium text-[var(--foreground)] focus:outline-none focus:border-indigo-500 resize-none leading-relaxed"
@@ -925,7 +925,7 @@ export default function MessagesPage() {
                     onClick={() => setSendModalOpen(false)}
                     className="px-4 py-2 rounded-xl bg-[var(--secondary)] hover:bg-[var(--accent)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] text-xs font-bold transition-all cursor-pointer"
                   >
-                    বাতিল
+                    Cancel
                   </button>
                   <button
                     type="submit"
@@ -933,7 +933,7 @@ export default function MessagesPage() {
                     className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20 inline-flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>{isSending ? 'পাঠানো হচ্ছে...' : 'মেসেজ পাঠান'}</span>
+                    <span>{isSending ? 'Sending...' : 'Send Message'}</span>
                   </button>
                 </div>
               </form>
