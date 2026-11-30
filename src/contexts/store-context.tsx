@@ -21,6 +21,8 @@ interface StoreContextProps {
   // Trash & Two-Tier Deletion
   restoreFromTrash: (trashId: string) => Promise<boolean>;
   permanentDeleteFromTrash: (trashId: string) => Promise<boolean>;
+  batchDeleteFromTrash: (trashIds: string[]) => Promise<boolean>;
+  batchRestoreFromTrash: (trashIds: string[]) => Promise<boolean>;
   emptyTrash: () => Promise<boolean>;
 
   // Loan actions
@@ -452,10 +454,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           body: JSON.stringify({ filter, update })
         });
       } else if (actionType === 'delete') {
+        const queryFilter = (itemOrQuery && typeof itemOrQuery === 'object' && 'filter' in itemOrQuery)
+          ? itemOrQuery.filter
+          : (itemOrQuery ?? {});
         await fetch(`/api/db/${name}`, {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filter: itemOrQuery })
+          body: JSON.stringify({ filter: queryFilter })
         });
       } else {
         // Full overwrite sync
@@ -2029,9 +2034,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const emptyTrash = async (): Promise<boolean> => {
+  const batchDeleteFromTrash = async (trashIds: string[]): Promise<boolean> => {
+    if (!trashIds || trashIds.length === 0) return false;
+
     try {
-      for (const item of trash) {
+      const itemsToDelete = trash.filter(t => trashIds.includes(t.id));
+      if (itemsToDelete.length === 0) return false;
+
+      // 1. Hard delete original items from their respective database collections
+      const deletePromises = itemsToDelete.map(item => {
         const collectionName =
           item.entityType === 'member' ? 'members' :
           item.entityType === 'collection' ? 'collections' :
@@ -2040,15 +2051,71 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           item.entityType === 'loan' ? 'loans' :
           item.entityType === 'due_demand' ? 'due_demands' : 'documents';
 
-        fetch(`/api/db/${collectionName}`, {
+        return fetch(`/api/db/${collectionName}`, {
           method: 'DELETE',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ filter: { id: item.originalId } })
-        }).catch(() => {});
-      }
+        }).catch(e => console.warn('Permanent batch delete API error:', e));
+      });
 
+      await Promise.all(deletePromises);
+
+      // 2. Remove from trash state & database
+      const updatedTrash = trash.filter(t => !trashIds.includes(t.id));
+      setTrash(updatedTrash);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('fdc_trash', JSON.stringify(updatedTrash));
+      }
+      await syncToDbAndLocal('trash', updatedTrash, 'delete', { id: { $in: trashIds } });
+      addAuditLog(`Permanently deleted ${itemsToDelete.length} item(s) from Recycle Bin`, 'super_admin', 'Admin');
+      return true;
+    } catch (err) {
+      console.error('Error in batchDeleteFromTrash:', err);
+      return false;
+    }
+  };
+
+  const batchRestoreFromTrash = async (trashIds: string[]): Promise<boolean> => {
+    if (!trashIds || trashIds.length === 0) return false;
+
+    try {
+      for (const id of trashIds) {
+        await restoreFromTrash(id);
+      }
+      return true;
+    } catch (err) {
+      console.error('Error in batchRestoreFromTrash:', err);
+      return false;
+    }
+  };
+
+  const emptyTrash = async (): Promise<boolean> => {
+    try {
+      // 1. Hard delete all original items from their respective collections
+      const deletePromises = trash.map(item => {
+        const collectionName =
+          item.entityType === 'member' ? 'members' :
+          item.entityType === 'collection' ? 'collections' :
+          item.entityType === 'expense' ? 'expenses' :
+          item.entityType === 'investment' ? 'investments' :
+          item.entityType === 'loan' ? 'loans' :
+          item.entityType === 'due_demand' ? 'due_demands' : 'documents';
+
+        return fetch(`/api/db/${collectionName}`, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filter: { id: item.originalId } })
+        }).catch(e => console.warn('Permanent hard delete API error:', e));
+      });
+
+      await Promise.all(deletePromises);
+
+      // 2. Clear trash state and delete all documents from trash collection
       setTrash([]);
-      syncToDbAndLocal('trash', [], 'delete', { filter: {} });
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('fdc_trash', JSON.stringify([]));
+      }
+      await syncToDbAndLocal('trash', [], 'delete', {});
       addAuditLog('Emptied Recycle Bin (All items permanently deleted from DB)', 'super_admin', 'Admin');
       return true;
     } catch (err) {
@@ -2171,6 +2238,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         trash,
         restoreFromTrash,
         permanentDeleteFromTrash,
+        batchDeleteFromTrash,
+        batchRestoreFromTrash,
         emptyTrash,
         addLoan,
         recordLoanRepayment,

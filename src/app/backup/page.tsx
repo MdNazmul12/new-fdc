@@ -26,7 +26,9 @@ import {
   Search,
   Filter,
   ShieldCheck,
-  AlertOctagon
+  AlertOctagon,
+  CheckSquare,
+  Square
 } from 'lucide-react';
 
 interface BackupSummary {
@@ -59,6 +61,8 @@ export default function BackupPage() {
     trash,
     restoreFromTrash,
     permanentDeleteFromTrash,
+    batchDeleteFromTrash,
+    batchRestoreFromTrash,
     emptyTrash
   } = useStore();
 
@@ -71,8 +75,16 @@ export default function BackupPage() {
   const [trashFilter, setTrashFilter] = useState<string>('all');
   const [trashSearch, setTrashSearch] = useState<string>('');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [showEmptyConfirm, setShowEmptyConfirm] = useState(false);
+  const [selectedTrashIds, setSelectedTrashIds] = useState<string[]>([]);
   const [trashMessage, setTrashMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    confirmLabel: string;
+    isDestructive?: boolean;
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
 
   // States for Export
   const [exporting, setExporting] = useState(false);
@@ -136,41 +148,120 @@ export default function BackupPage() {
     }
   };
 
-  const handlePermanentDelete = async (trashId: string, title: string) => {
-    if (!window.confirm(`⚠️ চূড়ান্ত সতর্কতা!\n\n"${title}" কি ডাটাবেস থেকে চিরতরে মুছে ফেলতে চান?\nস্থায়ীভাবে ডিলিট করার পর এই তথ্য আর কখনোই ফিরে পাওয়া যাবে না।`)) {
-      return;
-    }
-    setActionLoading(trashId);
+  const handlePermanentDelete = (trashId: string, title: string) => {
+    setConfirmModal({
+      isOpen: true,
+      title: 'Permanent Delete (স্থায়ী ডিলিট)',
+      message: `"${title}" কি ডাটাবেস থেকে চিরতরে মুছে ফেলতে চান? স্থায়ীভাবে ডিলিট করার পর এই তথ্য আর কখনোই ফিরে পাওয়া যাবে না।`,
+      confirmLabel: 'স্থায়ীভাবে মুছুন (Permanent Delete)',
+      isDestructive: true,
+      onConfirm: async () => {
+        setActionLoading(trashId);
+        setTrashMessage(null);
+        try {
+          const ok = await permanentDeleteFromTrash(trashId);
+          if (ok) {
+            setSelectedTrashIds(prev => prev.filter(id => id !== trashId));
+            setTrashMessage({ text: `🗑️ "${title}" ডাটাবেস থেকে স্থায়ীভাবে মুছে ফেলা হয়েছে।`, type: 'success' });
+          } else {
+            setTrashMessage({ text: '⚠️ স্থায়ীভাবে ডিলিট করতে ব্যর্থ হয়েছে।', type: 'error' });
+          }
+        } finally {
+          setActionLoading(null);
+          setConfirmModal(null);
+        }
+      }
+    });
+  };
+
+  const handleEmptyTrash = () => {
+    if (trash.length === 0) return;
+    setConfirmModal({
+      isOpen: true,
+      title: 'Empty Recycle Bin (রিসাইকেল বিন সম্পূর্ণ খালি করুন)',
+      message: `⚠️ চূড়ান্ত সতর্কতা!\n\nআপনি কি রিসাইকেল বিনের সকল ডাটা (${trash.length}টি রেকর্ড) চিরতরে মুছে ফেলতে চান?\nএই অ্যাকশন সম্পন্ন হলে ডাটাবেস থেকে সকল রেকর্ড স্থায়ীভাবে মুছে যাবে এবং তা আর কখনোই পুনরুদ্ধার করা যাবে না।`,
+      confirmLabel: `সব খালি করুন (${trash.length}টি রেকর্ড)`,
+      isDestructive: true,
+      onConfirm: async () => {
+        setActionLoading('empty-trash');
+        setTrashMessage(null);
+        try {
+          const ok = await emptyTrash();
+          if (ok) {
+            setSelectedTrashIds([]);
+            setTrashMessage({ text: '🧹 রিসাইকেল বিন সম্পূর্ণ খালি করা হয়েছে এবং ডাটাবেস থেকে স্থায়ীভাবে মুছে ফেলা হয়েছে।', type: 'success' });
+          } else {
+            setTrashMessage({ text: '⚠️ রিসাইকেল বিন খালি করতে সমস্যা হয়েছে।', type: 'error' });
+          }
+        } finally {
+          setActionLoading(null);
+          setConfirmModal(null);
+        }
+      }
+    });
+  };
+
+  const handleBatchDeleteSelected = () => {
+    if (selectedTrashIds.length === 0) return;
+    setConfirmModal({
+      isOpen: true,
+      title: 'Delete Selected Items (নির্বাচিতগুলো চিরতরে মুছুন)',
+      message: `আপনি কি নির্বাচিত ${selectedTrashIds.length}টি রেকর্ড ডাটাবেস থেকে স্থায়ীভাবে মুছে ফেলতে চান? এই রেকর্ডগুলো আর কখনোই পুনরুদ্ধার করা যাবে না।`,
+      confirmLabel: `নির্বাচিত (${selectedTrashIds.length}) স্থায়ী ডিলিট`,
+      isDestructive: true,
+      onConfirm: async () => {
+        setActionLoading('batch-delete');
+        setTrashMessage(null);
+        try {
+          const count = selectedTrashIds.length;
+          const ok = await batchDeleteFromTrash(selectedTrashIds);
+          if (ok) {
+            setSelectedTrashIds([]);
+            setTrashMessage({ text: `🗑️ ${count}টি নির্বাচিত রেকর্ড ডাটাবেস থেকে স্থায়ীভাবে মুছে ফেলা হয়েছে।`, type: 'success' });
+          } else {
+            setTrashMessage({ text: '⚠️ নির্বাচিত রেকর্ডগুলো ডিলিট করতে সমস্যা হয়েছে।', type: 'error' });
+          }
+        } finally {
+          setActionLoading(null);
+          setConfirmModal(null);
+        }
+      }
+    });
+  };
+
+  const handleBatchRestoreSelected = async () => {
+    if (selectedTrashIds.length === 0) return;
+    setActionLoading('batch-restore');
     setTrashMessage(null);
     try {
-      const ok = await permanentDeleteFromTrash(trashId);
+      const count = selectedTrashIds.length;
+      const ok = await batchRestoreFromTrash(selectedTrashIds);
       if (ok) {
-        setTrashMessage({ text: `🗑️ "${title}" ডাটাবেস থেকে স্থায়ীভাবে মুছে ফেলা হয়েছে।`, type: 'success' });
+        setSelectedTrashIds([]);
+        setTrashMessage({ text: `✅ ${count}টি নির্বাচিত রেকর্ড সফলভাবে পুনরুদ্ধার করা হয়েছে!`, type: 'success' });
       } else {
-        setTrashMessage({ text: '⚠️ স্থায়ীভাবে ডিলিট করতে ব্যর্থ হয়েছে।', type: 'error' });
+        setTrashMessage({ text: '⚠️ নির্বাচিত রেকর্ড পুনরুদ্ধার করতে ব্যর্থ হয়েছে।', type: 'error' });
       }
     } finally {
       setActionLoading(null);
     }
   };
 
-  const handleEmptyTrash = async () => {
-    if (!window.confirm('⚠️ চূড়ান্ত সতর্কতা!\n\nআপনি কি রিসাইকেল বিনের সকল ডাটা চিরতরে মুছে ফেলতে চান?\nএই অ্যাকশন রিভার্স করা যাবে না।')) {
-      return;
+  const isAllFilteredSelected = filteredTrash.length > 0 && filteredTrash.every(item => selectedTrashIds.includes(item.id));
+
+  const toggleSelectAll = () => {
+    if (isAllFilteredSelected) {
+      setSelectedTrashIds(prev => prev.filter(id => !filteredTrash.some(item => item.id === id)));
+    } else {
+      const newIds = Array.from(new Set([...selectedTrashIds, ...filteredTrash.map(item => item.id)]));
+      setSelectedTrashIds(newIds);
     }
-    setActionLoading('empty-trash');
-    setTrashMessage(null);
-    try {
-      const ok = await emptyTrash();
-      if (ok) {
-        setTrashMessage({ text: '🧹 রিসাইকেল বিন সম্পূর্ণ খালি করা হয়েছে এবং ডাটাবেস থেকে স্থায়ীভাবে মুছে ফেলা হয়েছে।', type: 'success' });
-        setShowEmptyConfirm(false);
-      } else {
-        setTrashMessage({ text: '⚠️ রিসাইকেল বিন খালি করতে সমস্যা হয়েছে।', type: 'error' });
-      }
-    } finally {
-      setActionLoading(null);
-    }
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedTrashIds(prev =>
+      prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
+    );
   };
 
   // ─── 1. FULL BACKUP EXPORT ──────────────────────────────────────────
@@ -823,7 +914,8 @@ export default function BackupPage() {
                     type="button"
                     onClick={handleEmptyTrash}
                     disabled={actionLoading === 'empty-trash'}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all cursor-pointer inline-flex items-center space-x-1.5 shrink-0"
+                    className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-rose-500 text-white hover:bg-rose-600 shadow-md shadow-rose-600/20 transition-all cursor-pointer inline-flex items-center space-x-1.5 shrink-0 disabled:opacity-50"
+                    title="রিসাইকেল বিনের সকল ডাটা একসাথে চিরতরে মুছে ফেলুন"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>{actionLoading === 'empty-trash' ? 'খালি হচ্ছে...' : 'রিসাইকেল বিন খালি করুন'}</span>
@@ -831,6 +923,64 @@ export default function BackupPage() {
                 )}
               </div>
             </div>
+
+            {/* Batch Selection & Action Toolbar */}
+            {filteredTrash.length > 0 && (
+              <div className="p-3 bg-[var(--secondary)]/70 border border-[var(--border)] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
+                <div className="flex items-center space-x-3">
+                  <button
+                    type="button"
+                    onClick={toggleSelectAll}
+                    className="flex items-center space-x-2 text-xs font-bold text-[var(--foreground)] hover:text-rose-400 transition-colors cursor-pointer select-none"
+                  >
+                    {isAllFilteredSelected ? (
+                      <CheckSquare className="w-4 h-4 text-rose-500 shrink-0" />
+                    ) : (
+                      <Square className="w-4 h-4 text-[var(--muted-foreground)] shrink-0" />
+                    )}
+                    <span>সবগুলো নির্বাচন করুন ({filteredTrash.length})</span>
+                  </button>
+
+                  {selectedTrashIds.length > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-500/15 text-rose-400 border border-rose-500/30">
+                      {selectedTrashIds.length}টি নির্বাচিত
+                    </span>
+                  )}
+                </div>
+
+                {selectedTrashIds.length > 0 && (
+                  <div className="flex items-center space-x-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleBatchRestoreSelected}
+                      disabled={actionLoading === 'batch-restore'}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/30 transition-all cursor-pointer inline-flex items-center space-x-1.5 disabled:opacity-50"
+                    >
+                      <RotateCcw className={`w-3.5 h-3.5 ${actionLoading === 'batch-restore' ? 'animate-spin' : ''}`} />
+                      <span>নির্বাচিতগুলো পুনরুদ্ধার ({selectedTrashIds.length})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleBatchDeleteSelected}
+                      disabled={actionLoading === 'batch-delete'}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-600/20 transition-all cursor-pointer inline-flex items-center space-x-1.5 disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>নির্বাচিতগুলো মুছুন ({selectedTrashIds.length})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTrashIds([])}
+                      className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-all cursor-pointer"
+                    >
+                      বাতিল
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Trash Items List */}
             {filteredTrash.length === 0 ? (
@@ -859,14 +1009,33 @@ export default function BackupPage() {
                   };
                   const badge = typeColors[item.entityType] || { bg: 'bg-zinc-500/10 border-zinc-500/20', text: 'text-zinc-400', label: item.entityType };
                   const isProcessing = actionLoading === item.id;
+                  const isSelected = selectedTrashIds.includes(item.id);
 
                   return (
                     <div
                       key={item.id}
-                      className="glass-panel p-4 rounded-2xl border border-[var(--border)] hover:border-zinc-700/60 transition-all flex flex-col md:flex-row md:items-center justify-between gap-4"
+                      className={`glass-panel p-4 rounded-2xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                        isSelected 
+                          ? 'border-rose-500/50 bg-rose-500/5 shadow-sm' 
+                          : 'border-[var(--border)] hover:border-zinc-700/60'
+                      }`}
                     >
-                      {/* Left Details */}
-                      <div className="flex items-start space-x-3 min-w-0">
+                      {/* Left: Checkbox + Details */}
+                      <div className="flex items-start space-x-3.5 min-w-0">
+                        {/* Checkbox for Single Selection */}
+                        <button
+                          type="button"
+                          onClick={() => toggleSelectOne(item.id)}
+                          className="mt-1 p-0.5 text-[var(--muted-foreground)] hover:text-rose-400 transition-colors cursor-pointer shrink-0"
+                          title={isSelected ? 'Deselect' : 'Select'}
+                        >
+                          {isSelected ? (
+                            <CheckSquare className="w-4 h-4 text-rose-500" />
+                          ) : (
+                            <Square className="w-4 h-4 text-[var(--muted-foreground)]" />
+                          )}
+                        </button>
+
                         <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border shrink-0 ${badge.bg} ${badge.text}`}>
                           {badge.label}
                         </span>
@@ -904,6 +1073,7 @@ export default function BackupPage() {
                           onClick={() => handleRestore(item.id)}
                           disabled={isProcessing}
                           className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/30 transition-all cursor-pointer inline-flex items-center space-x-1.5 disabled:opacity-50"
+                          title="এই রেকর্ডটি পুনরায় ফিরিয়ে আনুন"
                         >
                           <RotateCcw className={`w-3.5 h-3.5 ${isProcessing ? 'animate-spin' : ''}`} />
                           <span>পুনরুদ্ধার (Restore)</span>
@@ -915,6 +1085,7 @@ export default function BackupPage() {
                           onClick={() => handlePermanentDelete(item.id, item.title)}
                           disabled={isProcessing}
                           className="px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-all cursor-pointer inline-flex items-center space-x-1.5 disabled:opacity-50"
+                          title="এই রেকর্ডটি ডাটাবেস থেকে এক ক্লিকে চিরতরে মুছুন"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>স্থায়ী ডিলিট</span>
@@ -925,6 +1096,41 @@ export default function BackupPage() {
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Confirmation Modal */}
+        {confirmModal && confirmModal.isOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-3xl w-full max-w-md shadow-2xl p-6 space-y-4 animate-in zoom-in-95">
+              <div className="flex items-center space-x-3 text-rose-500">
+                <div className="w-10 h-10 rounded-2xl bg-rose-500/10 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 text-rose-400" />
+                </div>
+                <h3 className="text-base font-black text-[var(--foreground)]">{confirmModal.title}</h3>
+              </div>
+              <p className="text-xs text-[var(--muted-foreground)] leading-relaxed whitespace-pre-line">
+                {confirmModal.message}
+              </p>
+              <div className="flex items-center justify-end space-x-2 pt-3 border-t border-[var(--border)]">
+                <button
+                  type="button"
+                  onClick={() => setConfirmModal(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                >
+                  বাতিল (Cancel)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => confirmModal.onConfirm()}
+                  className={`px-5 py-2 rounded-xl text-xs font-bold text-white shadow-md cursor-pointer transition-all ${
+                    confirmModal.isDestructive ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/20' : 'bg-indigo-600 hover:bg-indigo-500'
+                  }`}
+                >
+                  {confirmModal.confirmLabel}
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
