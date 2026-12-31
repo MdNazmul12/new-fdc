@@ -64,8 +64,19 @@ interface StoreContextProps {
   addExpense: (expense: Omit<Expense, 'id' | 'date'>) => Expense;
   deleteExpense: (id: string, permanent?: boolean) => void;
   
-  // Fund Transfer
+  // Fund Transfer & Received Transactions
   transferFund: (amount: number, from: 'cash' | 'bank', to: 'cash' | 'bank', description: string, performedBy: string) => void;
+  addReceivedTransaction: (data: {
+    date: string;
+    account: 'cash' | 'bank';
+    amount: number;
+    category: Transaction['category'];
+    description: string;
+    referenceId?: string;
+    receivedFrom?: string;
+    receivedBy?: string;
+    paymentMethod?: 'cash' | 'bank' | 'bkash' | 'nagad' | 'rocket';
+  }) => Transaction;
   
   // System actions
   smsEnabled: boolean;
@@ -1453,6 +1464,54 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     addAuditLog(`Fund Transfer: Transferred ${amount} TK from ${from.toUpperCase()} to ${to.toUpperCase()}`, 'treasurer', performedBy);
   };
 
+  // ---------------- RECEIVED TRANSACTIONS ----------------
+  const addReceivedTransaction = (data: {
+    date: string;
+    account: 'cash' | 'bank';
+    amount: number;
+    category: Transaction['category'];
+    description: string;
+    referenceId?: string;
+    receivedFrom?: string;
+    receivedBy?: string;
+    paymentMethod?: 'cash' | 'bank' | 'bkash' | 'nagad' | 'rocket';
+  }): Transaction => {
+    const cashBalance = transactions
+      .filter(t => t.account === 'cash')
+      .reduce((sum, t) => sum + (t.type === 'credit' ? t.amount : -t.amount), 0);
+    const bankBalance = transactions
+      .filter(t => t.account === 'bank')
+      .reduce((sum, t) => sum + (t.type === 'credit' ? t.amount : -t.amount), 0);
+
+    const balanceAfter =
+      data.account === 'cash' ? cashBalance + data.amount : bankBalance + data.amount;
+
+    const newTx: Transaction = {
+      id: `rx-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      date: data.date || new Date().toISOString().split('T')[0],
+      type: 'credit',
+      account: data.account,
+      amount: Number(data.amount) || 0,
+      category: data.category,
+      referenceId: data.referenceId?.trim() || `REC-TX-${Date.now().toString().slice(-6)}`,
+      description: data.description.trim(),
+      balanceAfter,
+      receivedFrom: data.receivedFrom?.trim() || undefined,
+      receivedBy: data.receivedBy?.trim() || 'Admin',
+      paymentMethod: data.paymentMethod || data.account,
+    };
+
+    const updatedTx = [newTx, ...transactions];
+    setTransactions(updatedTx);
+    syncToDbAndLocal('transactions', updatedTx, 'create', newTx);
+    addAuditLog(
+      `Recorded Received Transaction: ${newTx.amount} TK (${newTx.category}) into ${newTx.account.toUpperCase()}`,
+      'treasurer',
+      newTx.receivedBy || 'Admin'
+    );
+    return newTx;
+  };
+
   // ---------------- SYSTEM / AUDIT ACTIONS ----------------
   const addAuditLog = (action: string, role: UserRole, userName: string) => {
     const newLog: AuditLog = {
@@ -2389,6 +2448,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addExpense,
         deleteExpense,
         transferFund,
+        addReceivedTransaction,
         smsEnabled,
         toggleSmsEnabled,
         addAuditLog,

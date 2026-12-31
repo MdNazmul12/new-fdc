@@ -105,10 +105,23 @@ export interface Transaction {
   type: 'credit' | 'debit';
   account: 'cash' | 'bank' | 'investment';
   amount: number;
-  category: 'Collection' | 'Investment Deposit' | 'Investment Return' | 'Interest Income' | 'Expense' | 'Transfer' | 'Other';
+  category:
+    | 'Collection'
+    | 'Investment Deposit'
+    | 'Investment Return'
+    | 'Interest Income'
+    | 'Expense'
+    | 'Transfer'
+    | 'Loan Repayment'
+    | 'Donation'
+    | 'Fine'
+    | 'Other';
   referenceId: string; // Id of Collection, Investment, Expense, etc.
   description: string;
   balanceAfter: number;
+  receivedFrom?: string;
+  receivedBy?: string;
+  paymentMethod?: 'cash' | 'bank' | 'bkash' | 'nagad' | 'rocket';
 }
 
 export interface AuditLog {

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import DashboardLayout from '../../components/dashboard-layout';
 import { useStore } from '../../contexts/store-context';
 import { useAuth } from '../../contexts/auth-context';
@@ -26,13 +27,51 @@ import {
   Sparkles,
   Users,
   Send,
-  Loader2
+  Loader2,
+  CalendarDays,
+  ArrowDownLeft
 } from 'lucide-react';
 import { exportElementToPDF, exportTableToPDF } from '../../lib/pdf-export';
 import { exportToExcel } from '../../lib/excel-export';
 import { DueDemand } from '../../types';
 
-type ReportType = 'summary' | 'expense' | 'collection' | 'member_collection' | 'investment' | 'loan' | 'ledger' | 'due';
+type ReportType =
+  | 'summary'
+  | 'expense'
+  | 'collection'
+  | 'member_collection'
+  | 'user_collection'
+  | 'daily_collection'
+  | 'received_transaction'
+  | 'investment'
+  | 'loan'
+  | 'ledger'
+  | 'due';
+
+const VALID_REPORT_TYPES: ReportType[] = [
+  'summary',
+  'expense',
+  'collection',
+  'member_collection',
+  'user_collection',
+  'daily_collection',
+  'received_transaction',
+  'investment',
+  'loan',
+  'ledger',
+  'due',
+];
+
+function ReportTypeSync({ onType }: { onType: (t: ReportType) => void }) {
+  const searchParams = useSearchParams();
+  useEffect(() => {
+    const typeParam = searchParams.get('type') as ReportType | null;
+    if (typeParam && VALID_REPORT_TYPES.includes(typeParam)) {
+      onType(typeParam);
+    }
+  }, [searchParams, onType]);
+  return null;
+}
 
 export default function ReportsPage() {
   const { 
@@ -89,20 +128,13 @@ export default function ReportsPage() {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [quickPeriod, setQuickPeriod] = useState<string>('all');
 
-  // Sync URL query param `?type=` on mount and URL change
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const typeParam = params.get('type') as ReportType;
-      if (typeParam && ['summary', 'expense', 'collection', 'member_collection', 'investment', 'loan', 'ledger', 'due'].includes(typeParam)) {
-        setReportType(typeParam);
-      }
-    }
+  const handleSyncedType = useCallback((t: ReportType) => {
+    setReportType(t);
+    setSelectedCategory('all');
+    setSelectedStatus('all');
+    setSelectedPaymentType('all');
+    setSelectedAccount('all');
   }, []);
-
-  // Export Loading States
-  const [exportingPdf, setExportingPdf] = useState(false);
-  const [exportingExcel, setExportingExcel] = useState(false);
 
   // ── Format Currency Helper ───────────────────────────────────────────────
   const formatCurrency = (val: number) => {
@@ -114,6 +146,10 @@ export default function ReportsPage() {
   };
 
   // ── Preset Date Horizon Handlers ─────────────────────────────────────────
+  // Export Loading States
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
+
   const handlePeriodChange = (period: string) => {
     setQuickPeriod(period);
     const now = new Date();
@@ -122,6 +158,9 @@ export default function ReportsPage() {
     if (period === 'all') {
       setDateFrom('');
       setDateTo('');
+    } else if (period === 'today') {
+      setDateFrom(todayStr);
+      setDateTo(todayStr);
     } else if (period === 'this_month') {
       const year = now.getFullYear();
       const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -191,14 +230,147 @@ export default function ReportsPage() {
       return Array.from(set);
     }
 
-    if (reportType === 'ledger') {
+    if (reportType === 'ledger' || reportType === 'received_transaction') {
       const set = new Set<string>();
-      transactions.forEach(t => { if (t.category) set.add(t.category); });
+      transactions
+        .filter(t => reportType !== 'received_transaction' || t.type === 'credit')
+        .forEach(t => { if (t.category) set.add(t.category); });
       return Array.from(set);
     }
 
+    if (reportType === 'user_collection') {
+      const set = new Set<string>();
+      collections.forEach(c => { if (c.collectedBy) set.add(c.collectedBy); });
+      return Array.from(set).sort();
+    }
+
     return [];
-  }, [reportType, expenses, investments, loans, transactions]);
+  }, [reportType, expenses, investments, loans, transactions, collections]);
+
+  // ── User / Collector-Wise Collection Report ─────────────────────────────
+  const userWiseCollections = useMemo(() => {
+    const map = new Map<string, {
+      collector: string;
+      count: number;
+      baseAmount: number;
+      lateFine: number;
+      totalAmount: number;
+      cashAmount: number;
+      bankAmount: number;
+      mfsAmount: number;
+      lastDate: string;
+      methods: Set<string>;
+    }>();
+
+    collections.forEach((c) => {
+      if (selectedStatus === 'paid_only' && c.status !== 'paid') return;
+      if (selectedStatus === 'pending_only' && c.status !== 'pending') return;
+      if (selectedStatus === 'all' && c.status === 'rejected') return;
+      if (dateFrom && c.date < dateFrom) return;
+      if (dateTo && c.date > dateTo) return;
+      if (selectedPaymentType !== 'all' && (c.paymentType || '').toLowerCase() !== selectedPaymentType.toLowerCase()) return;
+
+      const collector = (c.collectedBy || 'Unassigned').trim();
+      const base = Number(c.amount) || 0;
+      const fine = Number(c.lateFine) || 0;
+      const total = base + fine;
+      const method = (c.paymentType || 'cash').toLowerCase();
+
+      const existing = map.get(collector) || {
+        collector,
+        count: 0,
+        baseAmount: 0,
+        lateFine: 0,
+        totalAmount: 0,
+        cashAmount: 0,
+        bankAmount: 0,
+        mfsAmount: 0,
+        lastDate: c.date || '-',
+        methods: new Set<string>(),
+      };
+
+      existing.count += 1;
+      existing.baseAmount += base;
+      existing.lateFine += fine;
+      existing.totalAmount += total;
+      if (method === 'cash') existing.cashAmount += total;
+      else if (method === 'bank') existing.bankAmount += total;
+      else existing.mfsAmount += total;
+      existing.methods.add(method.toUpperCase());
+      if (c.date && (existing.lastDate === '-' || c.date > existing.lastDate)) {
+        existing.lastDate = c.date;
+      }
+
+      map.set(collector, existing);
+    });
+
+    return Array.from(map.values())
+      .map((entry) => ({
+        ...entry,
+        methodsText: Array.from(entry.methods).join(', ') || '-',
+      }))
+      .sort((a, b) => b.totalAmount - a.totalAmount);
+  }, [collections, dateFrom, dateTo, selectedPaymentType, selectedStatus]);
+
+  // ── Daily Collection Report ─────────────────────────────────────────────
+  const dailyCollections = useMemo(() => {
+    const map = new Map<string, {
+      date: string;
+      count: number;
+      baseAmount: number;
+      lateFine: number;
+      totalAmount: number;
+      cashAmount: number;
+      bankAmount: number;
+      mfsAmount: number;
+      collectors: Set<string>;
+    }>();
+
+    collections.forEach((c) => {
+      if (selectedStatus === 'paid_only' && c.status !== 'paid') return;
+      if (selectedStatus === 'pending_only' && c.status !== 'pending') return;
+      if (selectedStatus === 'all' && c.status === 'rejected') return;
+      if (dateFrom && c.date < dateFrom) return;
+      if (dateTo && c.date > dateTo) return;
+      if (selectedPaymentType !== 'all' && (c.paymentType || '').toLowerCase() !== selectedPaymentType.toLowerCase()) return;
+
+      const day = c.date || 'Unknown';
+      const base = Number(c.amount) || 0;
+      const fine = Number(c.lateFine) || 0;
+      const total = base + fine;
+      const method = (c.paymentType || 'cash').toLowerCase();
+
+      const existing = map.get(day) || {
+        date: day,
+        count: 0,
+        baseAmount: 0,
+        lateFine: 0,
+        totalAmount: 0,
+        cashAmount: 0,
+        bankAmount: 0,
+        mfsAmount: 0,
+        collectors: new Set<string>(),
+      };
+
+      existing.count += 1;
+      existing.baseAmount += base;
+      existing.lateFine += fine;
+      existing.totalAmount += total;
+      if (method === 'cash') existing.cashAmount += total;
+      else if (method === 'bank') existing.bankAmount += total;
+      else existing.mfsAmount += total;
+      if (c.collectedBy) existing.collectors.add(c.collectedBy);
+
+      map.set(day, existing);
+    });
+
+    return Array.from(map.values())
+      .map((entry) => ({
+        ...entry,
+        collectorsText: Array.from(entry.collectors).join(', ') || '-',
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [collections, dateFrom, dateTo, selectedPaymentType, selectedStatus]);
 
   // ── Member-Wise Collection Calculation ──────────────────────────────────
   const memberWiseCollections = useMemo(() => {
@@ -422,8 +594,51 @@ export default function ReportsPage() {
       });
     }
 
+    // 8. USER / COLLECTOR-WISE COLLECTIONS
+    if (reportType === 'user_collection') {
+      return userWiseCollections.filter(item => {
+        if (selectedCategory !== 'all' && item.collector !== selectedCategory) return false;
+        if (query) {
+          if (!item.collector.toLowerCase().includes(query) && !item.methodsText.toLowerCase().includes(query)) return false;
+        }
+        return true;
+      });
+    }
+
+    // 9. DAILY COLLECTIONS
+    if (reportType === 'daily_collection') {
+      return dailyCollections.filter(item => {
+        if (query) {
+          if (!item.date.toLowerCase().includes(query) && !item.collectorsText.toLowerCase().includes(query)) return false;
+        }
+        return true;
+      });
+    }
+
+    // 10. RECEIVED TRANSACTIONS (CREDIT ONLY)
+    if (reportType === 'received_transaction') {
+      return transactions
+        .filter(item => item.type === 'credit')
+        .filter(item => {
+          if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
+          if (selectedAccount !== 'all' && item.account !== selectedAccount) return false;
+          if (dateFrom && item.date < dateFrom) return false;
+          if (dateTo && item.date > dateTo) return false;
+          if (query) {
+            const matchDesc = item.description?.toLowerCase().includes(query);
+            const matchCategory = item.category?.toLowerCase().includes(query);
+            const matchRef = item.referenceId?.toLowerCase().includes(query);
+            const matchFrom = item.receivedFrom?.toLowerCase().includes(query);
+            const matchBy = item.receivedBy?.toLowerCase().includes(query);
+            if (!matchDesc && !matchCategory && !matchRef && !matchFrom && !matchBy) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    }
+
     return [];
-  }, [reportType, expenses, collections, investments, loans, transactions, members, memberWiseCollections, memberWiseDues, selectedCategory, selectedStatus, selectedPaymentType, selectedAccount, dateFrom, dateTo, searchQuery]);
+  }, [reportType, expenses, collections, investments, loans, transactions, members, memberWiseCollections, memberWiseDues, userWiseCollections, dailyCollections, selectedCategory, selectedStatus, selectedPaymentType, selectedAccount, dateFrom, dateTo, searchQuery]);
 
   // ── Category Aggregation Breakdown ───────────────────────────────────────
   const categoryBreakdown = useMemo(() => {
@@ -465,13 +680,21 @@ export default function ReportsPage() {
           totalAmount: curr.totalAmount + (Number(c.amount) || 0) + (Number(c.lateFine) || 0)
         });
       });
-    } else if (reportType === 'ledger') {
+    } else if (reportType === 'ledger' || reportType === 'received_transaction') {
       filteredData.forEach((t: any) => {
         const cat = t.category || 'General';
         const curr = map.get(cat) || { count: 0, totalAmount: 0 };
         map.set(cat, {
           count: curr.count + 1,
           totalAmount: curr.totalAmount + (Number(t.amount) || 0)
+        });
+      });
+    } else if (reportType === 'user_collection') {
+      filteredData.forEach((u: any) => {
+        const curr = map.get(u.collector) || { count: 0, totalAmount: 0 };
+        map.set(u.collector, {
+          count: curr.count + u.count,
+          totalAmount: curr.totalAmount + (Number(u.totalAmount) || 0)
         });
       });
     }
@@ -500,8 +723,11 @@ export default function ReportsPage() {
     if (reportType === 'loan') {
       return (filteredData as any[]).reduce((sum, item) => sum + (Number(item.principalAmount) || 0), 0);
     }
-    if (reportType === 'ledger') {
+    if (reportType === 'ledger' || reportType === 'received_transaction') {
       return (filteredData as any[]).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    }
+    if (reportType === 'user_collection' || reportType === 'daily_collection') {
+      return (filteredData as any[]).reduce((sum, item) => sum + (Number(item.totalAmount) || 0), 0);
     }
     if (reportType === 'due') {
       return (filteredData as any[]).reduce((sum, item) => sum + (Number(item.totalDueAmount) || 0), 0);
@@ -646,6 +872,83 @@ export default function ReportsPage() {
           'Due Months': '',
           'Status': '',
           'Total Due (BDT)': totalSummaryAmount,
+        });
+      } else if (reportType === 'user_collection') {
+        excelRows = (filteredData as any[]).map((u, idx) => ({
+          'SL': idx + 1,
+          'Collector / User': u.collector,
+          'Collections Count': u.count,
+          'Base Amount (BDT)': u.baseAmount,
+          'Late Fine (BDT)': u.lateFine,
+          'Cash (BDT)': u.cashAmount,
+          'Bank (BDT)': u.bankAmount,
+          'MFS (BDT)': u.mfsAmount,
+          'Methods': u.methodsText,
+          'Last Collection Date': u.lastDate,
+          'Total Collected (BDT)': u.totalAmount,
+        }));
+        excelRows.push({
+          'SL': '',
+          'Collector / User': 'TOTAL',
+          'Collections Count': '',
+          'Base Amount (BDT)': '',
+          'Late Fine (BDT)': '',
+          'Cash (BDT)': '',
+          'Bank (BDT)': '',
+          'MFS (BDT)': '',
+          'Methods': '',
+          'Last Collection Date': '',
+          'Total Collected (BDT)': totalSummaryAmount,
+        });
+      } else if (reportType === 'daily_collection') {
+        excelRows = (filteredData as any[]).map((d, idx) => ({
+          'SL': idx + 1,
+          'Date': d.date,
+          'Transactions Count': d.count,
+          'Base Amount (BDT)': d.baseAmount,
+          'Late Fine (BDT)': d.lateFine,
+          'Cash (BDT)': d.cashAmount,
+          'Bank (BDT)': d.bankAmount,
+          'MFS (BDT)': d.mfsAmount,
+          'Collectors': d.collectorsText,
+          'Total Collected (BDT)': d.totalAmount,
+        }));
+        excelRows.push({
+          'SL': '',
+          'Date': 'TOTAL',
+          'Transactions Count': '',
+          'Base Amount (BDT)': '',
+          'Late Fine (BDT)': '',
+          'Cash (BDT)': '',
+          'Bank (BDT)': '',
+          'MFS (BDT)': '',
+          'Collectors': '',
+          'Total Collected (BDT)': totalSummaryAmount,
+        });
+      } else if (reportType === 'received_transaction') {
+        excelRows = (filteredData as any[]).map((t, idx) => ({
+          'SL': idx + 1,
+          'Date': t.date,
+          'Reference ID': t.referenceId || t.id,
+          'Account': (t.account || '').toUpperCase(),
+          'Payment Method': (t.paymentMethod || t.account || '').toUpperCase(),
+          'Category': t.category,
+          'Received From': t.receivedFrom || '-',
+          'Received By': t.receivedBy || '-',
+          'Description': t.description,
+          'Amount (BDT)': Number(t.amount) || 0,
+        }));
+        excelRows.push({
+          'SL': '',
+          'Date': 'TOTAL',
+          'Reference ID': '',
+          'Account': '',
+          'Payment Method': '',
+          'Category': '',
+          'Received From': '',
+          'Received By': '',
+          'Description': `Total ${filteredData.length} Received Transactions`,
+          'Amount (BDT)': totalSummaryAmount,
         });
       } else {
         // Summary
@@ -816,6 +1119,73 @@ export default function ReportsPage() {
           status: (m.dueStatus || 'cleared').toUpperCase(),
           totalText: `${(Number(m.totalDueAmount) || 0).toLocaleString()} TK`,
         }));
+      } else if (reportType === 'user_collection') {
+        columns = [
+          { key: 'sl', label: 'SL', align: 'center', widthRatio: 0.7 },
+          { key: 'collector', label: 'Collector / User', widthRatio: 2.6 },
+          { key: 'count', label: 'Count', align: 'center', widthRatio: 1.0 },
+          { key: 'cashText', label: 'Cash', align: 'right', widthRatio: 1.8 },
+          { key: 'bankText', label: 'Bank', align: 'right', widthRatio: 1.8 },
+          { key: 'mfsText', label: 'MFS', align: 'right', widthRatio: 1.8 },
+          { key: 'fineText', label: 'Late Fine', align: 'right', widthRatio: 1.4 },
+          { key: 'lastDate', label: 'Last Date', widthRatio: 1.6 },
+          { key: 'totalText', label: 'Total (BDT)', align: 'right', widthRatio: 2.2 },
+        ];
+        rows = (filteredData as any[]).map((u, idx) => ({
+          sl: idx + 1,
+          collector: u.collector,
+          count: u.count,
+          cashText: `${u.cashAmount.toLocaleString()} TK`,
+          bankText: `${u.bankAmount.toLocaleString()} TK`,
+          mfsText: `${u.mfsAmount.toLocaleString()} TK`,
+          fineText: u.lateFine > 0 ? `${u.lateFine.toLocaleString()} TK` : '-',
+          lastDate: u.lastDate,
+          totalText: `${u.totalAmount.toLocaleString()} TK`,
+        }));
+      } else if (reportType === 'daily_collection') {
+        columns = [
+          { key: 'sl', label: 'SL', align: 'center', widthRatio: 0.7 },
+          { key: 'date', label: 'Date', widthRatio: 1.8 },
+          { key: 'count', label: 'Count', align: 'center', widthRatio: 1.0 },
+          { key: 'cashText', label: 'Cash', align: 'right', widthRatio: 1.8 },
+          { key: 'bankText', label: 'Bank', align: 'right', widthRatio: 1.8 },
+          { key: 'mfsText', label: 'MFS', align: 'right', widthRatio: 1.8 },
+          { key: 'fineText', label: 'Late Fine', align: 'right', widthRatio: 1.4 },
+          { key: 'collectorsText', label: 'Collectors', widthRatio: 2.5 },
+          { key: 'totalText', label: 'Total (BDT)', align: 'right', widthRatio: 2.2 },
+        ];
+        rows = (filteredData as any[]).map((d, idx) => ({
+          sl: idx + 1,
+          date: d.date,
+          count: d.count,
+          cashText: `${d.cashAmount.toLocaleString()} TK`,
+          bankText: `${d.bankAmount.toLocaleString()} TK`,
+          mfsText: `${d.mfsAmount.toLocaleString()} TK`,
+          fineText: d.lateFine > 0 ? `${d.lateFine.toLocaleString()} TK` : '-',
+          collectorsText: d.collectorsText,
+          totalText: `${d.totalAmount.toLocaleString()} TK`,
+        }));
+      } else if (reportType === 'received_transaction') {
+        columns = [
+          { key: 'sl', label: 'SL', align: 'center', widthRatio: 0.7 },
+          { key: 'date', label: 'Date', widthRatio: 1.5 },
+          { key: 'ref', label: 'Reference', widthRatio: 1.8 },
+          { key: 'account', label: 'Account', widthRatio: 1.2 },
+          { key: 'category', label: 'Category', widthRatio: 1.8 },
+          { key: 'receivedFrom', label: 'Received From', widthRatio: 2.2 },
+          { key: 'description', label: 'Description', widthRatio: 3.0 },
+          { key: 'amountText', label: 'Amount (BDT)', align: 'right', widthRatio: 2.0 },
+        ];
+        rows = (filteredData as any[]).map((t, idx) => ({
+          sl: idx + 1,
+          date: t.date,
+          ref: t.referenceId || t.id,
+          account: (t.account || '').toUpperCase(),
+          category: t.category,
+          receivedFrom: t.receivedFrom || '-',
+          description: t.description,
+          amountText: `${(Number(t.amount) || 0).toLocaleString()} TK`,
+        }));
       } else {
         // Summary
         columns = [
@@ -873,6 +1243,15 @@ export default function ReportsPage() {
     } else if (reportType === 'loan') {
       headers = ['SL', 'Loan No', 'Member', 'Type', 'Principal', 'Interest Rate', 'Total Payable', 'Total Repaid', 'Status'];
       rows = (filteredData as any[]).map((l, idx) => [idx + 1, l.loanNo, l.memberName, l.loanType, l.principalAmount, l.interestRate, l.totalPayable, l.totalRepaid, l.status]);
+    } else if (reportType === 'user_collection') {
+      headers = ['SL', 'Collector', 'Count', 'Base Amount', 'Late Fine', 'Cash', 'Bank', 'MFS', 'Last Date', 'Total'];
+      rows = (filteredData as any[]).map((u, idx) => [idx + 1, `"${u.collector}"`, u.count, u.baseAmount, u.lateFine, u.cashAmount, u.bankAmount, u.mfsAmount, u.lastDate, u.totalAmount]);
+    } else if (reportType === 'daily_collection') {
+      headers = ['SL', 'Date', 'Count', 'Base Amount', 'Late Fine', 'Cash', 'Bank', 'MFS', 'Collectors', 'Total'];
+      rows = (filteredData as any[]).map((d, idx) => [idx + 1, d.date, d.count, d.baseAmount, d.lateFine, d.cashAmount, d.bankAmount, d.mfsAmount, `"${d.collectorsText}"`, d.totalAmount]);
+    } else if (reportType === 'received_transaction') {
+      headers = ['SL', 'Date', 'Reference ID', 'Account', 'Method', 'Category', 'Received From', 'Received By', 'Description', 'Amount'];
+      rows = (filteredData as any[]).map((t, idx) => [idx + 1, t.date, t.referenceId || t.id, t.account, t.paymentMethod || t.account, t.category, `"${(t.receivedFrom || '-').replace(/"/g, '""')}"`, `"${(t.receivedBy || '-').replace(/"/g, '""')}"`, `"${(t.description || '').replace(/"/g, '""')}"`, t.amount]);
     } else {
       headers = ['SL', 'Tx ID', 'Date', 'Account', 'Category', 'Description', 'Amount', 'Balance'];
       rows = (filteredData as any[]).map((t, idx) => [idx + 1, t.id, t.date, t.account, t.category, `"${(t.description || '').replace(/"/g, '""')}"`, t.amount, t.balanceAfter]);
@@ -892,6 +1271,9 @@ export default function ReportsPage() {
 
   return (
     <DashboardLayout>
+      <Suspense fallback={null}>
+        <ReportTypeSync onType={handleSyncedType} />
+      </Suspense>
       <div className="space-y-6">
 
         {/* ── HEADER BANNER ── */}
@@ -902,18 +1284,19 @@ export default function ReportsPage() {
                 <FileSpreadsheet className="w-5 h-5" />
               </span>
               <div>
-                <h2 className="text-lg font-black text-[var(--foreground)] tracking-tight">Category-wise Reports & Analytics</h2>
+                <h2 className="text-lg font-black text-[var(--foreground)] tracking-tight">Reports & Analytics</h2>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  ক্যাটাগরি-ভিত্তিক ফিল্টার, বিস্তারিত অডিট রিপোর্ট তৈরি এবং সরাসরি Excel (.xlsx) ও PDF ডাউনলোড করুন।
+                  Filter by category, collector, date range, and export official Excel (.xlsx), PDF, or CSV statements.
                 </p>
               </div>
             </div>
           </div>
 
           {/* Quick Period Buttons */}
-          <div className="flex items-center space-x-1.5 bg-[var(--background)] p-1 rounded-xl border border-[var(--border)] self-start md:self-auto no-print">
+          <div className="flex items-center flex-wrap gap-1 bg-[var(--background)] p-1 rounded-xl border border-[var(--border)] self-start md:self-auto no-print">
             {[
               { id: 'all', label: 'All Time' },
+              { id: 'today', label: 'Today' },
               { id: 'this_month', label: 'This Month' },
               { id: 'last_month', label: 'Last Month' },
               { id: 'this_year', label: 'This Year' },
@@ -937,14 +1320,17 @@ export default function ReportsPage() {
         {/* ── MODULE SELECTOR TABS ── */}
         <div className="flex items-center space-x-2 overflow-x-auto pb-2 scrollbar-none no-print">
           {[
-            { id: 'expense', label: 'Expenses (খরচ)', icon: DollarSign, color: 'text-rose-400' },
-            { id: 'collection', label: 'Transactions (আদায় লেনদেন)', icon: CreditCard, color: 'text-emerald-400' },
-            { id: 'member_collection', label: 'Member Collection (সদস্যভিত্তিক আদায়)', icon: Users, color: 'text-teal-400' },
-            { id: 'due', label: 'Member Dues (সদস্যভিত্তিক বকেয়া)', icon: AlertTriangle, color: 'text-orange-400' },
-            { id: 'investment', label: 'Investments (বিনিয়োগ)', icon: TrendingUp, color: 'text-indigo-400' },
-            { id: 'loan', label: 'Loans (ঋণ)', icon: Layers, color: 'text-amber-400' },
-            { id: 'ledger', label: 'Ledger (খতিয়ান)', icon: FileText, color: 'text-cyan-400' },
-            { id: 'summary', label: 'Summary (আর্থিক সারাংশ)', icon: PieChart, color: 'text-purple-400' },
+            { id: 'user_collection', label: 'User Collection Report', icon: Users, color: 'text-sky-400' },
+            { id: 'daily_collection', label: 'Daily Collection Report', icon: CalendarDays, color: 'text-emerald-400' },
+            { id: 'received_transaction', label: 'Received Transaction Report', icon: ArrowDownLeft, color: 'text-teal-400' },
+            { id: 'collection', label: 'Collection Transactions', icon: CreditCard, color: 'text-emerald-400' },
+            { id: 'member_collection', label: 'Member Collection', icon: Users, color: 'text-teal-400' },
+            { id: 'due', label: 'Member Dues', icon: AlertTriangle, color: 'text-orange-400' },
+            { id: 'expense', label: 'Expenses', icon: DollarSign, color: 'text-rose-400' },
+            { id: 'investment', label: 'Investments', icon: TrendingUp, color: 'text-indigo-400' },
+            { id: 'loan', label: 'Loans', icon: Layers, color: 'text-amber-400' },
+            { id: 'ledger', label: 'Ledger', icon: FileText, color: 'text-cyan-400' },
+            { id: 'summary', label: 'Summary', icon: PieChart, color: 'text-purple-400' },
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = reportType === tab.id;
@@ -993,7 +1379,7 @@ export default function ReportsPage() {
             )}
 
             {/* Collection Payment Method Filter */}
-            {reportType === 'collection' && (
+            {(reportType === 'collection' || reportType === 'user_collection' || reportType === 'daily_collection') && (
               <div>
                 <label className="block text-[var(--muted-foreground)] font-bold mb-1.5 flex items-center space-x-1">
                   <CreditCard className="w-3.5 h-3.5 text-emerald-400" />
@@ -1005,10 +1391,30 @@ export default function ReportsPage() {
                   className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl p-2.5 text-[var(--foreground)] font-semibold focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
                 >
                   <option value="all">All Methods</option>
-                  <option value="cash">Cash (নগদ)</option>
-                  <option value="bkash">bKash (বিকাশ)</option>
-                  <option value="nagad">Nagad (নগদ)</option>
+                  <option value="cash">Cash</option>
+                  <option value="bkash">bKash</option>
+                  <option value="nagad">Nagad</option>
+                  <option value="rocket">Rocket</option>
                   <option value="bank">Bank Transfer</option>
+                </select>
+              </div>
+            )}
+
+            {/* Status Filter for User & Daily Collection */}
+            {(reportType === 'user_collection' || reportType === 'daily_collection') && (
+              <div>
+                <label className="block text-[var(--muted-foreground)] font-bold mb-1.5 flex items-center space-x-1">
+                  <Clock className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Collection Status</span>
+                </label>
+                <select
+                  value={selectedStatus}
+                  onChange={(e) => setSelectedStatus(e.target.value)}
+                  className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl p-2.5 text-[var(--foreground)] font-semibold focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                >
+                  <option value="all">Paid & Pending</option>
+                  <option value="paid_only">Paid Only</option>
+                  <option value="pending_only">Pending Only</option>
                 </select>
               </div>
             )}
@@ -1083,8 +1489,8 @@ export default function ReportsPage() {
               </div>
             )}
 
-            {/* Ledger Account Filter */}
-            {reportType === 'ledger' && (
+            {/* Ledger / Received Transaction Account Filter */}
+            {(reportType === 'ledger' || reportType === 'received_transaction') && (
               <div>
                 <label className="block text-[var(--muted-foreground)] font-bold mb-1.5 flex items-center space-x-1">
                   <Layers className="w-3.5 h-3.5 text-cyan-400" />
@@ -1161,6 +1567,9 @@ export default function ReportsPage() {
               {reportType === 'expense' ? 'Total Expenses' :
                reportType === 'collection' ? 'Total Collections' :
                reportType === 'member_collection' ? 'Total Member Collections' :
+               reportType === 'user_collection' ? 'Total User Collections' :
+               reportType === 'daily_collection' ? 'Total Daily Collections' :
+               reportType === 'received_transaction' ? 'Total Received' :
                reportType === 'due' ? 'Total Outstanding Dues' :
                reportType === 'investment' ? 'Total Capital' :
                reportType === 'loan' ? 'Total Loan Capital' : 'Total Amount'}
@@ -1446,6 +1855,44 @@ export default function ReportsPage() {
                             <th className="py-2.5 px-3 text-right">Credit</th>
                           </>
                         )}
+
+                        {reportType === 'user_collection' && (
+                          <>
+                            <th className="py-2.5 px-3">Collector / User</th>
+                            <th className="py-2.5 px-3 text-center">Count</th>
+                            <th className="py-2.5 px-3 text-right">Cash</th>
+                            <th className="py-2.5 px-3 text-right">Bank</th>
+                            <th className="py-2.5 px-3 text-right">MFS</th>
+                            <th className="py-2.5 px-3 text-right">Late Fine</th>
+                            <th className="py-2.5 px-3">Last Date</th>
+                            <th className="py-2.5 px-3 text-right">Total (TK)</th>
+                          </>
+                        )}
+
+                        {reportType === 'daily_collection' && (
+                          <>
+                            <th className="py-2.5 px-3">Date</th>
+                            <th className="py-2.5 px-3 text-center">Count</th>
+                            <th className="py-2.5 px-3 text-right">Cash</th>
+                            <th className="py-2.5 px-3 text-right">Bank</th>
+                            <th className="py-2.5 px-3 text-right">MFS</th>
+                            <th className="py-2.5 px-3 text-right">Late Fine</th>
+                            <th className="py-2.5 px-3">Collectors</th>
+                            <th className="py-2.5 px-3 text-right">Total (TK)</th>
+                          </>
+                        )}
+
+                        {reportType === 'received_transaction' && (
+                          <>
+                            <th className="py-2.5 px-3">Date</th>
+                            <th className="py-2.5 px-3">Reference</th>
+                            <th className="py-2.5 px-3">Account</th>
+                            <th className="py-2.5 px-3">Category</th>
+                            <th className="py-2.5 px-3">Received From</th>
+                            <th className="py-2.5 px-3">Description</th>
+                            <th className="py-2.5 px-3 text-right">Amount (TK)</th>
+                          </>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[var(--border)]">
@@ -1677,6 +2124,47 @@ export default function ReportsPage() {
                               </td>
                             </>
                           )}
+
+                          {/* USER COLLECTION ROW */}
+                          {reportType === 'user_collection' && (
+                            <>
+                              <td className="py-2.5 px-3 font-bold text-[var(--foreground)]">{row.collector}</td>
+                              <td className="py-2.5 px-3 text-center font-bold text-sky-400">{row.count}</td>
+                              <td className="py-2.5 px-3 text-right text-amber-400 font-semibold">{formatCurrency(row.cashAmount)}</td>
+                              <td className="py-2.5 px-3 text-right text-sky-400 font-semibold">{formatCurrency(row.bankAmount)}</td>
+                              <td className="py-2.5 px-3 text-right text-purple-400 font-semibold">{formatCurrency(row.mfsAmount)}</td>
+                              <td className="py-2.5 px-3 text-right text-rose-400">{row.lateFine > 0 ? formatCurrency(row.lateFine) : '-'}</td>
+                              <td className="py-2.5 px-3 font-mono text-[var(--muted-foreground)]">{row.lastDate}</td>
+                              <td className="py-2.5 px-3 text-right font-black text-emerald-400">{formatCurrency(row.totalAmount)}</td>
+                            </>
+                          )}
+
+                          {/* DAILY COLLECTION ROW */}
+                          {reportType === 'daily_collection' && (
+                            <>
+                              <td className="py-2.5 px-3 font-mono font-bold text-[var(--foreground)]">{row.date}</td>
+                              <td className="py-2.5 px-3 text-center font-bold text-sky-400">{row.count}</td>
+                              <td className="py-2.5 px-3 text-right text-amber-400 font-semibold">{formatCurrency(row.cashAmount)}</td>
+                              <td className="py-2.5 px-3 text-right text-sky-400 font-semibold">{formatCurrency(row.bankAmount)}</td>
+                              <td className="py-2.5 px-3 text-right text-purple-400 font-semibold">{formatCurrency(row.mfsAmount)}</td>
+                              <td className="py-2.5 px-3 text-right text-rose-400">{row.lateFine > 0 ? formatCurrency(row.lateFine) : '-'}</td>
+                              <td className="py-2.5 px-3 text-[var(--muted-foreground)] max-w-xs truncate" title={row.collectorsText}>{row.collectorsText}</td>
+                              <td className="py-2.5 px-3 text-right font-black text-emerald-400">{formatCurrency(row.totalAmount)}</td>
+                            </>
+                          )}
+
+                          {/* RECEIVED TRANSACTION ROW */}
+                          {reportType === 'received_transaction' && (
+                            <>
+                              <td className="py-2.5 px-3 font-mono text-[var(--muted-foreground)]">{row.date}</td>
+                              <td className="py-2.5 px-3 font-mono text-indigo-400 font-semibold">{row.referenceId || row.id}</td>
+                              <td className="py-2.5 px-3 uppercase font-bold text-[var(--foreground)]">{row.account}</td>
+                              <td className="py-2.5 px-3 text-teal-400 font-semibold">{row.category}</td>
+                              <td className="py-2.5 px-3 text-[var(--foreground)]">{row.receivedFrom || '-'}</td>
+                              <td className="py-2.5 px-3 text-[var(--muted-foreground)] max-w-xs truncate" title={row.description}>{row.description}</td>
+                              <td className="py-2.5 px-3 text-right font-black text-emerald-400">{formatCurrency(row.amount)}</td>
+                            </>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -1687,6 +2175,9 @@ export default function ReportsPage() {
                         <td colSpan={
                           reportType === 'collection' ? 6 :
                           reportType === 'member_collection' ? 8 :
+                          reportType === 'user_collection' ? 8 :
+                          reportType === 'daily_collection' ? 8 :
+                          reportType === 'received_transaction' ? 7 :
                           reportType === 'due' ? 7 :
                           reportType === 'expense' ? 4 : 3
                         } className="py-3 px-3 text-right uppercase tracking-wider text-[var(--foreground)]">

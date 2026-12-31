@@ -49,7 +49,9 @@ import {
   FileSpreadsheet,
   PanelLeftClose,
   Ban,
-  BellRing
+  BellRing,
+  ArrowDownLeft,
+  CalendarDays
 } from 'lucide-react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -230,20 +232,34 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       permission: { module: 'collections', action: 'view' as const },
       children: [
         { 
+          name: 'User Collection Report', 
+          path: '/reports?type=user_collection', 
+          icon: Users, 
+          permission: { module: 'collections', action: 'view' as const }
+        },
+        { 
+          name: 'Daily Collection Report', 
+          path: '/reports?type=daily_collection', 
+          icon: CalendarDays, 
+          permission: { module: 'collections', action: 'view' as const }
+        },
+        { 
+          name: 'Received Transaction Report', 
+          path: '/reports?type=received_transaction', 
+          icon: ArrowDownLeft, 
+          permission: { module: 'accounting', action: 'view' as const }
+        },
+        { 
           name: 'Member Collections', 
           path: '/reports?type=member_collection', 
           icon: UserCheck, 
-          permission: { module: 'collections', action: 'view' as const },
-          badge: 'NEW',
-          badgeColor: 'bg-teal-500/20 text-teal-300 border border-teal-500/30'
+          permission: { module: 'collections', action: 'view' as const }
         },
         { 
           name: 'Member Dues Report', 
           path: '/reports?type=due', 
           icon: AlertTriangle, 
-          permission: { module: 'collections', action: 'view' as const },
-          badge: 'NEW',
-          badgeColor: 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+          permission: { module: 'collections', action: 'view' as const }
         },
         { 
           name: 'All Financial Reports', 
@@ -261,6 +277,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       icon: CreditCard, 
       permission: { module: 'expenses', action: 'view' as const },
       children: [
+        { 
+          name: 'Received Transactions', 
+          path: '/received-transactions', 
+          icon: ArrowDownLeft, 
+          permission: { module: 'accounting', action: 'view' as const } 
+        },
         { 
           name: 'Expenses', 
           path: '/expenses', 
