@@ -45,7 +45,8 @@ export default function ReportsPage() {
     stats, 
     deleteTransaction,
     dueDemands = [],
-    addNotification
+    addNotification,
+    smsEnabled
   } = useStore();
   const { user } = useAuth();
 
@@ -53,6 +54,11 @@ export default function ReportsPage() {
   const [reminderToast, setReminderToast] = useState<string | null>(null);
 
   const handleSendDueReminder = async (m: any) => {
+    if (!smsEnabled) {
+      setReminderToast('SMS & Notification System is currently OFF. Turn it ON from Message History to send reminders.');
+      setTimeout(() => setReminderToast(null), 4000);
+      return;
+    }
     setRemindingMemberId(m.id);
     try {
       await addNotification({

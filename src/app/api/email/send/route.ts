@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
+import { getSmsEnabled } from '../../../../lib/messaging-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,18 @@ export async function POST(request: Request) {
 
     if (!type || !to) {
       return NextResponse.json({ error: 'Missing required fields: type, to' }, { status: 400 });
+    }
+
+    // Master SMS/Notification switch blocks all non-security emails when OFF
+    if (type !== 'otp') {
+      const enabled = await getSmsEnabled();
+      if (!enabled) {
+        return NextResponse.json({
+          success: true,
+          skipped: true,
+          message: 'SMS/Notification system is currently turned OFF.',
+        });
+      }
     }
 
     let subject = '';

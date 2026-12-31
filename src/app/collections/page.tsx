@@ -41,7 +41,8 @@ export default function CollectionsPage() {
     importCollections, 
     deleteCollection, 
     dueDemands,
-    stats 
+    stats,
+    smsEnabled
   } = useStore();
   const { user, hasPermission } = useAuth();
 
@@ -394,7 +395,7 @@ export default function CollectionsPage() {
       setSelectedMemberId('');
 
       // Send Instant Email Receipt to Member if paid directly
-      if (member.email) {
+      if (smsEnabled && member.email) {
         fetch('/api/email/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -447,7 +448,7 @@ export default function CollectionsPage() {
 
       // Send Email Notification to member
       const member = members.find(m => m.id === pendingApprovalCol.memberId);
-      if (member?.email) {
+      if (smsEnabled && member?.email) {
         fetch('/api/email/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -497,7 +498,7 @@ export default function CollectionsPage() {
 
     // Send Rejection Email to member
     const member = members.find(m => m.id === pendingRejectCol.memberId);
-    if (member?.email) {
+    if (smsEnabled && member?.email) {
       fetch('/api/email/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

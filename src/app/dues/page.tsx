@@ -59,7 +59,8 @@ export default function DuesPage() {
     fineWaivers, 
     waiveFine, 
     removeFineWaiver,
-    importPreviousDues
+    importPreviousDues,
+    smsEnabled
   } = useStore();
   const { user, hasPermission } = useAuth();
 
@@ -495,7 +496,7 @@ export default function DuesPage() {
       });
 
       // Send Instant Email Receipt to Member
-      if (selectedMember.email) {
+      if (smsEnabled && selectedMember.email) {
         fetch('/api/email/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -617,6 +618,10 @@ export default function DuesPage() {
 
   // Send single due reminder
   const handleSendDueReminder = async (item: typeof duesList[0]) => {
+    if (!smsEnabled) {
+      alert('SMS & Notification System is currently OFF. Turn it ON from Message History to send reminders.');
+      return;
+    }
     if (!item.member.email) {
       alert(`No email address registered for ${item.member.name}`);
       return;
@@ -663,6 +668,10 @@ export default function DuesPage() {
 
   // Send bulk reminders to all due members who have an email
   const handleSendBulkReminders = async () => {
+    if (!smsEnabled) {
+      alert('SMS & Notification System is currently OFF. Turn it ON from Message History to send bulk reminders.');
+      return;
+    }
     const dueMembersWithEmail = duesList.filter(d => !d.isPaid && !d.isPending && d.member.email);
     if (dueMembersWithEmail.length === 0) {
       alert('No unpaid members with valid email found for this month.');

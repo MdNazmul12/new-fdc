@@ -31,7 +31,9 @@ import {
   CheckCheck,
   AlertCircle,
   FileSpreadsheet,
-  X
+  X,
+  BellOff,
+  Power
 } from 'lucide-react';
 import Link from 'next/link';
 import * as XLSX from 'xlsx';
@@ -45,7 +47,9 @@ export default function MessagesPage() {
     resendNotification, 
     addNotification, 
     markNotificationRead, 
-    markAllNotificationsRead 
+    markAllNotificationsRead,
+    smsEnabled,
+    toggleSmsEnabled
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<'members' | 'logs'>('members');
@@ -53,7 +57,30 @@ export default function MessagesPage() {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [resendingId, setResendingId] = useState<string | null>(null);
+  const [togglingSms, setTogglingSms] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const canToggleSms = user?.role === 'super_admin' || user?.role === 'president' || user?.role === 'treasurer';
+
+  const handleToggleMasterSms = async () => {
+    if (!canToggleSms || togglingSms) return;
+    setTogglingSms(true);
+    try {
+      const next = !smsEnabled;
+      const ok = await toggleSmsEnabled(next, user?.name || user?.role || 'Admin');
+      if (ok) {
+        showToast(
+          next
+            ? 'SMS & Notification System turned ON. Outgoing messages and alerts are now active.'
+            : 'SMS & Notification System turned OFF. No outgoing messages, push alerts, or emails will be sent.'
+        );
+      } else {
+        showToast('Failed to update SMS setting. Please try again.');
+      }
+    } finally {
+      setTogglingSms(false);
+    }
+  };
 
   // New Message Modal State
   const [sendModalOpen, setSendModalOpen] = useState(false);
@@ -71,6 +98,10 @@ export default function MessagesPage() {
 
   // Resend Handler
   const handleResend = async (id: string, memberName?: string) => {
+    if (!smsEnabled) {
+      showToast('SMS & Notification System is currently OFF. Turn it ON to resend messages.');
+      return;
+    }
     setResendingId(id);
     try {
       const ok = await resendNotification(id);
@@ -89,6 +120,10 @@ export default function MessagesPage() {
 
   // Quick Send to a specific member
   const handleOpenSendForMember = (memberId: string) => {
+    if (!smsEnabled) {
+      showToast('SMS & Notification System is currently OFF. Turn it ON to send messages.');
+      return;
+    }
     setTargetMemberId(memberId);
     setSendModalOpen(true);
   };
@@ -96,6 +131,10 @@ export default function MessagesPage() {
   // Submit New Message
   const handleSendMessageSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!smsEnabled) {
+      showToast('SMS & Notification System is currently OFF. Turn it ON first.');
+      return;
+    }
     if (!newMsgTitle.trim() || !newMsgBody.trim()) {
       showToast('Please enter both title and message body');
       return;
@@ -311,7 +350,42 @@ export default function MessagesPage() {
           </div>
 
           {/* Quick Actions */}
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center flex-wrap gap-2">
+            {/* Master SMS / Notification ON/OFF Toggle */}
+            <button
+              type="button"
+              onClick={handleToggleMasterSms}
+              disabled={!canToggleSms || togglingSms}
+              title={
+                !canToggleSms
+                  ? 'Only Super Admin, President, or Treasurer can change this setting'
+                  : smsEnabled
+                  ? 'Click to turn OFF all outgoing SMS, push notifications, and emails'
+                  : 'Click to turn ON all outgoing SMS, push notifications, and emails'
+              }
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all border inline-flex items-center space-x-2 shadow-sm ${
+                canToggleSms ? 'cursor-pointer' : 'cursor-not-allowed opacity-80'
+              } ${
+                smsEnabled
+                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border-emerald-500/40'
+                  : 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border-rose-500/40'
+              }`}
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span>{togglingSms ? 'Updating...' : smsEnabled ? 'SMS: ON' : 'SMS: OFF'}</span>
+              <span
+                className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                  smsEnabled ? 'bg-emerald-500' : 'bg-rose-500'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                    smsEnabled ? 'translate-x-3.5' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={exportToExcel}
@@ -324,16 +398,53 @@ export default function MessagesPage() {
             <button
               type="button"
               onClick={() => {
+                if (!smsEnabled) {
+                  showToast('SMS & Notification System is currently OFF. Turn it ON to send messages.');
+                  return;
+                }
                 setTargetMemberId('all');
                 setSendModalOpen(true);
               }}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20 inline-flex items-center space-x-1.5 cursor-pointer"
+              className={`px-4 py-2 rounded-xl text-white text-xs font-bold transition-all shadow-md inline-flex items-center space-x-1.5 ${
+                smsEnabled
+                  ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 shadow-indigo-600/20 cursor-pointer'
+                  : 'bg-zinc-600 opacity-60 cursor-not-allowed shadow-none'
+              }`}
             >
               <Send className="w-4 h-4" />
               <span>Send New Message</span>
             </button>
           </div>
         </div>
+
+        {/* Master Switch OFF Warning Banner */}
+        {!smsEnabled && (
+          <div className="p-4 bg-rose-500/10 border border-rose-500/30 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-start space-x-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+                <BellOff className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-rose-400">
+                  SMS & Notification System is Currently OFF
+                </p>
+                <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5 leading-relaxed">
+                  No automatic or manual SMS, in-app notifications, push alerts, or emails will be sent for any action while this switch is OFF. Turn it ON whenever you want notifications to resume. (Password reset OTP emails remain active for security.)
+                </p>
+              </div>
+            </div>
+            {canToggleSms && (
+              <button
+                type="button"
+                onClick={handleToggleMasterSms}
+                disabled={togglingSms}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shrink-0 cursor-pointer transition-all"
+              >
+                {togglingSms ? 'Turning ON...' : 'Turn ON Now'}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Toast Alert */}
         {toastMessage && (
@@ -929,8 +1040,8 @@ export default function MessagesPage() {
                   </button>
                   <button
                     type="submit"
-                    disabled={isSending}
-                    className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20 inline-flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                    disabled={isSending || !smsEnabled}
+                    className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/20 inline-flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>{isSending ? 'Sending...' : 'Send Message'}</span>

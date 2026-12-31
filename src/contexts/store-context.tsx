@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Member, Collection, Investment, Expense, Transaction, AuditLog, SystemNotification, DocumentFile, UserRole, User, DueDemand, Loan, LoanRepayment, LoanStatus, FineWaiver, TrashItem, TrashEntityType } from '../types';
 
 interface StoreContextProps {
@@ -68,6 +68,8 @@ interface StoreContextProps {
   transferFund: (amount: number, from: 'cash' | 'bank', to: 'cash' | 'bank', description: string, performedBy: string) => void;
   
   // System actions
+  smsEnabled: boolean;
+  toggleSmsEnabled: (enabled: boolean, updatedBy?: string) => Promise<boolean>;
   addAuditLog: (action: string, role: UserRole, userName: string) => void;
   addNotification: (notif: Omit<SystemNotification, 'id' | 'date' | 'read'>) => Promise<SystemNotification>;
   broadcastAnnouncement: (title: string, message: string, type?: 'info' | 'warning' | 'alert', target?: 'all' | 'due_members' | 'admins') => Promise<boolean>;
@@ -226,7 +228,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [loans, setLoans] = useState<Loan[]>([]);
   const [fineWaivers, setFineWaivers] = useState<FineWaiver[]>([]);
   const [trash, setTrash] = useState<TrashItem[]>([]);
+  const [smsEnabled, setSmsEnabledState] = useState<boolean>(true);
+  const smsEnabledRef = useRef<boolean>(true);
   const [loaded, setLoaded] = useState(false);
+
+  const applySmsEnabled = (enabled: boolean) => {
+    smsEnabledRef.current = enabled;
+    setSmsEnabledState(enabled);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('fdc_sms_enabled', JSON.stringify(enabled));
+    }
+  };
 
   // High-Performance Initialize from MongoDB (with instant LocalStorage hydration)
   useEffect(() => {
@@ -271,13 +283,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         const cachedWaivers = readLocal<FineWaiver[]>('fine_waivers');
         if (cachedWaivers) setFineWaivers(cachedWaivers);
+
+        const cachedSmsEnabled = localStorage.getItem('fdc_sms_enabled');
+        if (cachedSmsEnabled !== null) {
+          const parsed = cachedSmsEnabled === 'true';
+          smsEnabledRef.current = parsed;
+          setSmsEnabledState(parsed);
+        }
       } catch (e) {
         console.warn('Local cache hydration note:', e);
       }
     }
 
     const initDb = async () => {
-      const collectionsToFetch = ['members', 'collections', 'investments', 'expenses', 'transactions', 'auditLogs', 'notifications', 'documents', 'users', 'permissions', 'due_demands', 'loans', 'fine_waivers', 'trash'];
+      const collectionsToFetch = ['members', 'collections', 'investments', 'expenses', 'transactions', 'auditLogs', 'notifications', 'documents', 'users', 'permissions', 'due_demands', 'loans', 'fine_waivers', 'trash', 'settings'];
 
       try {
         let dbStates: Record<string, any[]> = {};
@@ -359,6 +378,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setFineWaivers(dbStates['fine_waivers'] || []);
         setTrash(dbStates['trash'] || []);
 
+        const settingsDocs = dbStates['settings'] || [];
+        const messagingDoc = settingsDocs.find((s: any) => s?.id === 'messaging_settings');
+        if (messagingDoc && typeof messagingDoc.smsEnabled === 'boolean') {
+          applySmsEnabled(messagingDoc.smsEnabled);
+        }
+
         const loadedDueDemands = dbStates['due_demands'] || [];
         setDueDemands(loadedDueDemands.length > 0 ? loadedDueDemands : initialDueDemands);
 
@@ -392,6 +417,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setLoans(loadLocal('loans', []));
         setFineWaivers(loadLocal('fine_waivers', []));
         setTrash(loadLocal('trash', []));
+        const cachedSms = localStorage.getItem('fdc_sms_enabled');
+        if (cachedSms !== null) {
+          applySmsEnabled(cachedSms === 'true');
+        }
       } finally {
         setLoaded(true);
       }
@@ -1442,6 +1471,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   };
 
+  // Toggle Master SMS / Notification Switch (persisted in MongoDB)
+  const toggleSmsEnabled = async (enabled: boolean, updatedBy: string = 'Admin'): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/settings/messaging', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ smsEnabled: Boolean(enabled), updatedBy }),
+      });
+      if (!res.ok) return false;
+      applySmsEnabled(Boolean(enabled));
+      addAuditLog(
+        `Master SMS/Notification System turned ${enabled ? 'ON' : 'OFF'}`,
+        'super_admin',
+        updatedBy
+      );
+      return true;
+    } catch (err) {
+      console.error('Failed to update messaging setting:', err);
+      return false;
+    }
+  };
+
   // Helper to dispatch Web Push notifications asynchronously to registered devices
   const sendPushNotification = async (payload: {
     title: string;
@@ -1450,6 +1501,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     targetUserId?: string;
     targetRole?: string;
   }) => {
+    if (!smsEnabledRef.current) return;
     try {
       fetch('/api/push/send', {
         method: 'POST',
@@ -1477,6 +1529,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       date: new Date().toISOString().split('T')[0],
       read: false
     };
+
+    // Master switch OFF: do not save notification or trigger push
+    if (!smsEnabledRef.current) {
+      return { ...newNotif, smsStatus: 'pending' };
+    }
+
     const updated = [newNotif, ...notifications];
     setNotifications(updated);
     await syncToDbAndLocal('notifications', updated, 'create', newNotif);
@@ -1506,6 +1564,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const resendNotification = async (id: string): Promise<boolean> => {
+    if (!smsEnabledRef.current) return false;
     const notif = notifications.find(n => n.id === id);
     if (!notif) return false;
 
@@ -1541,6 +1600,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     type: 'info' | 'warning' | 'alert' = 'info',
     target: 'all' | 'due_members' | 'admins' = 'all'
   ): Promise<boolean> => {
+    if (!smsEnabledRef.current) return false;
     try {
       const cleanTitle = title.startsWith('📢') ? title : `📢 ${title}`;
       let targetUserId: string | undefined = 'all';
@@ -2125,6 +2185,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const sendLoanReminder = async (loanId: string): Promise<boolean> => {
+    if (!smsEnabledRef.current) return false;
     const loan = loans.find(l => l.id === loanId);
     if (!loan) return false;
 
@@ -2270,6 +2331,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         addExpense,
         deleteExpense,
         transferFund,
+        smsEnabled,
+        toggleSmsEnabled,
         addAuditLog,
         addNotification,
         markNotificationRead,

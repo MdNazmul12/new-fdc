@@ -17,7 +17,8 @@ const COLLECTIONS = [
   'due_demands',
   'loans',
   'fine_waivers',
-  'trash'
+  'trash',
+  'settings'
 ];
 
 export async function GET() {

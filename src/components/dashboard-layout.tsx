@@ -52,7 +52,7 @@ import {
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, logout, switchRole, hasPermission, loading } = useAuth();
-  const { notifications, markNotificationRead, markAllNotificationsRead, resendNotification } = useStore();
+  const { notifications, markNotificationRead, markAllNotificationsRead, resendNotification, smsEnabled } = useStore();
   const router = useRouter();
   const pathname = usePathname();
   
@@ -102,6 +102,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const handleResendNotif = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
+    if (!smsEnabled) {
+      alert('SMS & Notification System is currently OFF. Turn it ON from Message History to resend.');
+      return;
+    }
     setResendingId(id);
     try {
       await resendNotification(id);
@@ -898,6 +902,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   <div className="p-3 border-b border-[var(--border)] flex items-center justify-between">
                     <div className="flex items-center space-x-2">
                       <h3 className="text-xs font-bold text-[var(--foreground)]">Notifications</h3>
+                      <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold border ${
+                        smsEnabled
+                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                          : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                      }`}>
+                        {smsEnabled ? 'SMS ON' : 'SMS OFF'}
+                      </span>
                       {unreadNotifications.length > 0 && (
                         <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500/20 text-rose-400 font-bold border border-rose-500/30">
                           {unreadNotifications.length} new

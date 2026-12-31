@@ -30,7 +30,7 @@ import {
 import { PageSizeSelector, DataTablePagination, usePagination } from '../../components/pagination';
 
 export default function LoansPage() {
-  const { loans, members, addLoan, recordLoanRepayment, updateLoanStatus, deleteLoan, sendLoanReminder } = useStore();
+  const { loans, members, addLoan, recordLoanRepayment, updateLoanStatus, deleteLoan, sendLoanReminder, smsEnabled } = useStore();
   const { user, hasPermission } = useAuth();
   const [sendingReminderLoanId, setSendingReminderLoanId] = useState<string | null>(null);
 
@@ -168,7 +168,7 @@ export default function LoansPage() {
       });
 
       // Send email alert to borrower if member has registered email
-      if (targetMember.email) {
+      if (smsEnabled && targetMember.email) {
         fetch('/api/email/send', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -497,6 +497,10 @@ export default function LoansPage() {
                                 <button
                                   type="button"
                                   onClick={async () => {
+                                    if (!smsEnabled) {
+                                      alert('SMS & Notification System is currently OFF. Turn it ON from Message History to send reminders.');
+                                      return;
+                                    }
                                     setSendingReminderLoanId(loan.id);
                                     const ok = await sendLoanReminder(loan.id);
                                     setSendingReminderLoanId(null);

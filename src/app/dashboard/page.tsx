@@ -54,7 +54,7 @@ import {
 } from 'recharts';
 
 export default function Dashboard() {
-  const { stats, transactions, investments, notifications, members, collections, dueDemands, loans, markNotificationRead, markAllNotificationsRead, resendNotification } = useStore();
+  const { stats, transactions, investments, notifications, members, collections, dueDemands, loans, markNotificationRead, markAllNotificationsRead, resendNotification, smsEnabled } = useStore();
   const { user, hasPermission } = useAuth();
   const [mounted, setMounted] = useState(false);
 
@@ -64,10 +64,15 @@ export default function Dashboard() {
   const [resendToast, setResendToast] = useState<string | null>(null);
 
   const handleResendNotification = async (id: string) => {
+    if (!smsEnabled) {
+      setResendToast('SMS & Notification System is currently OFF. Turn it ON from Message History to resend.');
+      setTimeout(() => setResendToast(null), 4000);
+      return;
+    }
     setResendingId(id);
     try {
-      await resendNotification(id);
-      setResendToast('মেসেজ সফলভাবে পুনরায় পাঠানো হয়েছে!');
+      const ok = await resendNotification(id);
+      setResendToast(ok ? 'Message resent successfully!' : 'SMS & Notification System is currently OFF.');
       setTimeout(() => setResendToast(null), 3500);
     } catch (e) {
       alert('Failed to resend message.');

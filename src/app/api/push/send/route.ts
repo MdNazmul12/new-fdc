@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import clientPromise from '../../../../lib/mongodb';
 import webpush from 'web-push';
+import { getSmsEnabled } from '../../../../lib/messaging-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,16 @@ function getWebPushConfig() {
 
 export async function POST(request: Request) {
   try {
+    const enabled = await getSmsEnabled();
+    if (!enabled) {
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        sentCount: 0,
+        message: 'SMS/Notification system is currently turned OFF.',
+      });
+    }
+
     getWebPushConfig();
 
     const body = await request.json();
