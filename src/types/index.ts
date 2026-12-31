@@ -133,9 +133,13 @@ export interface SystemNotification {
   read: boolean;
   link?: string;
   category?: 'payment' | 'due' | 'notice' | 'loan' | 'general';
+  channel?: 'sms' | 'push' | 'broadcast' | 'email' | 'system';
   resentAt?: string;
   resendCount?: number;
-  smsStatus?: 'sent' | 'delivered' | 'failed' | 'pending';
+  smsStatus?: 'sent' | 'delivered' | 'failed' | 'pending' | 'cancelled';
+  cancelledAt?: string;
+  cancelledBy?: string;
+  cancelReason?: string;
 }
 
 export interface DocumentFile {

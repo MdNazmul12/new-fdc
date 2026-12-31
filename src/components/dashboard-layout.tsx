@@ -47,7 +47,9 @@ import {
   Sparkles,
   UserCheck,
   FileSpreadsheet,
-  PanelLeftClose
+  PanelLeftClose,
+  Ban,
+  BellRing
 } from 'lucide-react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -286,21 +288,49 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       ]
     },
 
-    // ── COMMUNICATION & SYSTEM (PARENT WITH SUBMENU) ──
+    // ── SMS (PARENT WITH SUBMENU) ──
     { 
-      name: 'Communication & System',
-      path: '/messages',
-      icon: UserCog, 
+      name: 'SMS',
+      path: '/sms/send',
+      icon: Smartphone, 
       permission: { module: 'dashboard', action: 'view' as const },
       children: [
+        ...(user.role !== 'member' && user.role !== 'auditor' ? [
+          { 
+            name: 'SMS Send', 
+            path: '/sms/send', 
+            icon: Send, 
+            permission: { module: 'dashboard', action: 'view' as const } 
+          },
+          { 
+            name: 'SMS Cancelled', 
+            path: '/sms/cancelled', 
+            icon: Ban, 
+            permission: { module: 'dashboard', action: 'view' as const } 
+          },
+          { 
+            name: 'Push SMS', 
+            path: '/sms/push', 
+            icon: BellRing, 
+            permission: { module: 'dashboard', action: 'view' as const } 
+          },
+        ] : []),
         { 
-          name: 'Message History', 
+          name: 'SMS History', 
           path: '/messages', 
           icon: History, 
-          permission: { module: 'dashboard', action: 'view' as const },
-          badge: 'NEW',
-          badgeColor: 'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+          permission: { module: 'dashboard', action: 'view' as const } 
         },
+      ]
+    },
+
+    // ── SYSTEM (PARENT WITH SUBMENU) ──
+    { 
+      name: 'System',
+      path: '/users',
+      icon: UserCog, 
+      permission: { module: 'users', action: 'view' as const },
+      children: [
         { 
           name: 'User Management', 
           path: '/users', 
